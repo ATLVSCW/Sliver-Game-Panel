@@ -1,6 +1,5 @@
 package com.peteybytes.sliver.data.model
 
-import com.peteybytes.sliver.BuildConfig
 import kotlinx.serialization.Serializable
 
 /**
@@ -34,7 +33,7 @@ data class WatchedApps(
     val packages: Set<String> = DEFAULT_PACKAGES,
 ) {
     companion object {
-        private val SEEDED_EMULATOR_PACKAGES: Set<String> = setOf(
+        val DEFAULT_PACKAGES: Set<String> = setOf(
             "com.retroarch",
             "com.retroarch.aarch64",
             "org.dolphinemu.dolphinemu",
@@ -46,17 +45,7 @@ data class WatchedApps(
             "me.magnum.melonds",
             "com.swordfish.lemuroid",
             "org.citra.citra_emu",
+            "com.android.chrome"
         )
-
-        /**
-         * Debug builds only: Chrome ships on virtually every AVD system image, so watching it
-         * lets the overlay be exercised in the emulator without first sideloading a real
-         * emulator app. Never included in release builds (BuildConfig.DEBUG is false there), so
-         * this never reaches real users and the spec's real-emulator-only intent still holds.
-         */
-        private val DEBUG_ONLY_PACKAGES: Set<String> =
-            if (BuildConfig.DEBUG) setOf("com.android.chrome") else emptySet()
-
-        val DEFAULT_PACKAGES: Set<String> = SEEDED_EMULATOR_PACKAGES + DEBUG_ONLY_PACKAGES
     }
 }
