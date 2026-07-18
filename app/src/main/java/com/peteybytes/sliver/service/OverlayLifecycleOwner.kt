@@ -1,5 +1,6 @@
 package com.peteybytes.sliver.service
 
+import android.view.View
 import androidx.compose.ui.platform.ComposeView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -66,8 +67,15 @@ class OverlayLifecycleOwner :
      * Attaches this owner to [view] and drives it to RESUMED. Call once, before the view is added
      * to the `WindowManager`. There is no persisted Bundle to restore for an overlay window (its
      * state is ephemeral and dies with the service), so [performRestore] is passed `null`.
+     *
+     * [view] must be the actual root added to the `WindowManager` (the view with no parent once
+     * attached) — the `ViewTree*` owners are discovered by walking *up* from wherever Compose
+     * looks them up, so setting them on anything other than the window root leaves the root
+     * without an owner. When a `ComposeView` is wrapped in another `ViewGroup` for the window
+     * (e.g. [ShelfWindowRoot]), attach to that wrapper, not the inner `ComposeView` — the wrapper
+     * is what `WindowManager.addView` actually receives, so it's the wrapper that needs the tag.
      */
-    fun attachTo(view: ComposeView) {
+    fun attachTo(view: View) {
         // Restore saved state first — ON_CREATE must be dispatched only after this.
         savedStateRegistryController.performRestore(null)
 
