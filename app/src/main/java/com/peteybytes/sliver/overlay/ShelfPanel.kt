@@ -1,0 +1,433 @@
+package com.peteybytes.sliver.overlay
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.unit.dp
+import com.peteybytes.sliver.data.model.DockSide
+import com.peteybytes.sliver.data.model.ShelfTab
+import com.peteybytes.sliver.ui.theme.FrostedSurface
+import com.peteybytes.sliver.ui.theme.Ink
+import com.peteybytes.sliver.ui.theme.InkFaint
+import com.peteybytes.sliver.ui.theme.MonoCaption
+import com.peteybytes.sliver.ui.theme.MonoLabel
+import com.peteybytes.sliver.ui.theme.Seam
+import com.peteybytes.sliver.ui.theme.SansHeading
+import com.peteybytes.sliver.ui.theme.Spectral
+import com.peteybytes.sliver.ui.theme.SpectralSoft
+import com.peteybytes.sliver.ui.theme.VioletRich
+import kotlin.math.abs
+
+/**
+ * Panel width for the shelf/drawer, per CONTEXT.md's "~260-300 dp wide". **280 dp** was chosen as
+ * the midpoint of that documented range. The mockup (`drawer-open-mockup.html`'s `.drawer{width:
+ * 330px}`) is *not* used directly: that `330px` lives inside a CSS mockup whose whole `.tablet`
+ * frame is itself scaled to `min(96vw, 980px)` to represent a 12.4" tablet in a browser — it's a
+ * proportion of a scaled illustration, not a literal dp value, and it falls outside CONTEXT.md's
+ * own explicit "~260-300 dp" spec range. 280dp is therefore treated as authoritative here.
+ */
+const val SHELF_PANEL_WIDTH_DP = 280
+
+/**
+ * Fallback threshold shown before the caller's first live `Settings` read completes, matching
+ * `Settings.tempAlertThresholdCelsius`'s own default value (task 3) so a not-yet-collected default
+ * never visually disagrees with the persisted one.
+ */
+private const val DEFAULT_TEMP_ALERT_THRESHOLD_C = 45.0f
+
+/**
+ * The shelf/drawer shell (task 10): frosted panel containing the always-visible telemetry rail on
+ * the game-facing edge, a header (emulator name), a Stats/Mapping tab bar, and the active tab's
+ * content. Task 9 built the open/close drag mechanics around a placeholder body; this replaces
+ * that placeholder with the real shell per `drawer-open-mockup.html`/`drawer-stats-mockup.html`.
+ *
+ * ## Rail edge placement
+ *
+ * Both mockups place `.rail` as the **first flex child** of `.drawer`, i.e. on the panel's left
+ * edge, while `.drawer` itself is always docked to the tablet's *right* edge (`.drawer{right:0}`)
+ * in both mockup files — there is no mockup showing a left-docked drawer to compare against. Per
+ * CONTEXT.md, the rail sits on the drawer's "game-facing (left) edge". Read literally against
+ * dock-side logic: when the sliver/shelf is **RIGHT**-docked, the panel's left edge is the
+ * game-facing edge (game content is to the panel's left) — rail on the left, matching the mockup
+ * exactly. When **LEFT**-docked, the panel's *right* edge faces the game (game content is to the
+ * panel's right) — so the rail is placed on the panel's right edge to preserve "rail faces the
+ * game" as the invariant, mirroring [dockSide] the same way the hairline divider already mirrors
+ * (see the previous placeholder's divider-alignment logic, which this supersedes with the rail
+ * itself now serving that same game-facing-edge role).
+ *
+ * @param dockSide which edge the sliver/shelf is docked to; resolves which physical edge of the
+ *   panel is game-facing (see doc comment above) — rail, and the game-facing hairline seam, are
+ *   placed there.
+ * @param emulatorLabel human-readable name of the current foreground emulator/app for the header,
+ *   already resolved by the caller (see `OverlayService`'s `PackageManager.loadLabel` resolution)
+ *   with its own fallback applied — this composable does no resolution itself.
+ * @param initialTab tab selected when this panel is first composed, read from
+ *   `Settings.lastTab` by the caller so re-opening the drawer remembers the last-active tab.
+ * @param onTabSelected invoked once per user tab switch (not on initial composition) so the caller
+ *   can persist the new selection via `SettingsRepository.updateSettings`.
+ * @param revealFraction 0f..1f live reveal progress used only for the panel's own alpha fade as it
+ *   slides in — the actual sliding/positioning of the panel is done by physically moving the
+ *   window (`WindowManager.updateViewLayout`), matching the sliver's task-8 "move the window, not
+ *   an internal offset" approach.
+ * @param onPushBackDrag invoked repeatedly during a drag on the panel body with the cumulative
+ *   horizontal px delta since the drag started (positive = moving toward the docked edge, i.e.
+ *   closing direction).
+ * @param onPushBackDragEnd invoked once when the push-back drag gesture ends (finger lifted).
+ * @param telemetry the live telemetry snapshot (task 13) to render in both the always-visible rail
+ *   and the Stats tab — built by the caller ([service.OverlayService]) via [shelfTelemetryFrom] from
+ *   its own collected `TelemetrySampler.snapshots`/`FpsEstimator.fpsEstimate` state, so this
+ *   composable itself does no `StateFlow` collection; it only re-renders when the caller's already-
+ *   collected Compose state changes and passes a new value down, matching this project's existing
+ *   `collectAsState`-at-the-call-site pattern (e.g. `MainActivity`'s `watchedApps`).
+ * @param tempAlertEnabled current `Settings.tempAlertEnabled`, live-collected by the caller (task
+ *   14) — rendered by the Stats tab's "Temp alert" toggle row.
+ * @param tempAlertThresholdCelsius current `Settings.tempAlertThresholdCelsius`, same live-collected
+ *   sourcing as [tempAlertEnabled].
+ * @param onTempAlertEnabledChange invoked once per toggle tap on the Stats tab's alert row; the
+ *   caller persists via `SettingsRepository.updateSettings`.
+ * @param onTempAlertThresholdChange invoked once per stepper tap with the new threshold value
+ *   (already computed/clamped by [TempAlertMath.nextThresholdCelsius]); the caller persists the
+ *   same way as [onTempAlertEnabledChange].
+ * @param cacheSizeText already-formatted "Clear cache" subtitle (task 15,
+ *   `CacheAssist.formatCacheSize`), passed straight through to the Stats tab's Clear-cache row —
+ *   see [ShelfStatsTab]'s matching parameter doc comment for the null/Usage-Access contract.
+ * @param onClearCacheClick invoked on the Stats tab's Clear-cache row tap; the caller closes the
+ *   drawer and deep-links to `ACTION_APPLICATION_DETAILS_SETTINGS` for the current foreground app.
+ * @param manualMode task 16 (AC7): true when this session was started via the QS tile or
+ *   notification "Show Sliver" action rather than a normal accessibility-triggered watched-app
+ *   entry — see `service.OverlayService`'s "Task 16: manual-show mode" doc section for the full
+ *   contract. Threaded straight through to [ShelfMappingPlaceholder], the natural home for a
+ *   "mapping is unavailable" explainer since it's literally the Mapping tab's own content.
+ */
+@Composable
+fun ShelfPanel(
+    dockSide: DockSide,
+    modifier: Modifier = Modifier,
+    emulatorLabel: String = "Emulator",
+    initialTab: ShelfTab = ShelfTab.STATS,
+    onTabSelected: (ShelfTab) -> Unit = {},
+    revealFraction: Float = 1f,
+    onPushBackDrag: (cumulativeDeltaPx: Float) -> Unit = {},
+    onPushBackDragEnd: () -> Unit = {},
+    onTapOnPanel: () -> Unit = {},
+    telemetry: ShelfTelemetry = ShelfTelemetry.EMPTY,
+    tempAlertEnabled: Boolean = false,
+    tempAlertThresholdCelsius: Float = DEFAULT_TEMP_ALERT_THRESHOLD_C,
+    onTempAlertEnabledChange: (Boolean) -> Unit = {},
+    onTempAlertThresholdChange: (Float) -> Unit = {},
+    cacheSizeText: String? = null,
+    onClearCacheClick: () -> Unit = {},
+    manualMode: Boolean = false,
+) {
+    val currentOnPushBackDrag = rememberUpdatedState(onPushBackDrag)
+    val currentOnPushBackDragEnd = rememberUpdatedState(onPushBackDragEnd)
+    val currentOnTapOnPanel = rememberUpdatedState(onTapOnPanel)
+    val currentOnTabSelected = rememberUpdatedState(onTabSelected)
+
+    var selectedTab by remember { mutableStateOf(initialTab) }
+
+    FrostedSurface(
+        modifier = modifier
+            .width(SHELF_PANEL_WIDTH_DP.dp)
+            .fillMaxHeight()
+            .alpha(revealFraction.coerceIn(0f, 1f))
+            .pointerInput(Unit) {
+                shelfPushBackGestureDetector(
+                    onDrag = { d -> currentOnPushBackDrag.value(d) },
+                    onDragEnd = { currentOnPushBackDragEnd.value() },
+                    onTap = { currentOnTapOnPanel.value() },
+                )
+            },
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            // Game-facing hairline seam, matching the mockup's `.drawer::before` spectral divider.
+            // Placed on whichever edge faces the game (opposite the dock side) — see doc comment.
+            val seamAlignment = when (dockSide) {
+                DockSide.RIGHT -> Alignment.CenterStart
+                DockSide.LEFT -> Alignment.CenterEnd
+            }
+            Box(
+                modifier = Modifier
+                    .align(seamAlignment)
+                    .fillMaxHeight()
+                    .width(2.dp)
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                Spectral,
+                                SpectralSoft,
+                                Spectral,
+                                Color.Transparent,
+                            ),
+                        ),
+                    ),
+            )
+
+            // Rail + main column ordering mirrors dockSide, per doc comment: rail always renders
+            // on the game-facing edge (opposite the dock side).
+            val railFirst = dockSide == DockSide.RIGHT
+            Row(modifier = Modifier.fillMaxSize()) {
+                if (railFirst) {
+                    ShelfTelemetryRail(telemetry = telemetry)
+                    RailSeparator()
+                }
+                Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                    ShelfHeader(emulatorLabel = emulatorLabel)
+                    ShelfTabBar(
+                        selected = selectedTab,
+                        onSelect = { tab ->
+                            if (tab != selectedTab) {
+                                selectedTab = tab
+                                currentOnTabSelected.value(tab)
+                            }
+                        },
+                    )
+                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                        when (selectedTab) {
+                            ShelfTab.STATS -> ShelfStatsTab(
+                                telemetry = telemetry,
+                                tempAlertEnabled = tempAlertEnabled,
+                                tempAlertThresholdCelsius = tempAlertThresholdCelsius,
+                                onTempAlertEnabledChange = onTempAlertEnabledChange,
+                                onTempAlertThresholdChange = onTempAlertThresholdChange,
+                                cacheSizeText = cacheSizeText,
+                                onClearCacheClick = onClearCacheClick,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                            ShelfTab.MAPPING -> ShelfMappingPlaceholder(
+                                manualMode = manualMode,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+                    }
+                }
+                if (!railFirst) {
+                    RailSeparator()
+                    ShelfTelemetryRail(telemetry = telemetry)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RailSeparator() {
+    Box(
+        modifier = Modifier
+            .fillMaxHeight()
+            .width(1.dp)
+            .background(Seam),
+    )
+}
+
+/**
+ * Header row: a live-dot, the emulator's human-readable name, and a small status caption — matches
+ * `.head{display:flex;...}` / `.dot` / `.head h1` / `.head .pkg`, plus the `.rule` divider beneath
+ * it.
+ */
+@Composable
+private fun ShelfHeader(emulatorLabel: String, modifier: Modifier = Modifier) {
+    Column(modifier = modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 15.dp, end = 15.dp, top = 15.dp, bottom = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(9.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(9.dp)
+                    .clip(CircleShape)
+                    .background(Spectral),
+            )
+            Text(
+                text = emulatorLabel,
+                style = SansHeading,
+                color = Ink,
+                modifier = Modifier.weight(1f),
+            )
+            Text(text = "watching · live", style = MonoCaption, color = InkFaint)
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 13.dp)
+                .height(1.dp)
+                .background(Seam.copy(alpha = 0.7f)),
+        )
+    }
+}
+
+/**
+ * Stats/Mapping tab selector, matching `.tabs{display:flex;gap:6px;...border-radius:10px}` with
+ * the selected tab using the spectral-violet gradient (`.tabs .on`) per CONTEXT.md's "idle =
+ * silver, alive = violet" rule for selected/active chrome.
+ */
+@Composable
+private fun ShelfTabBar(selected: ShelfTab, onSelect: (ShelfTab) -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 13.dp)
+            .padding(top = 11.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(Seam.copy(alpha = 0.28f))
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        ShelfTabChip(
+            label = "Stats",
+            isSelected = selected == ShelfTab.STATS,
+            onClick = { onSelect(ShelfTab.STATS) },
+            modifier = Modifier.weight(1f),
+        )
+        ShelfTabChip(
+            label = "Mapping",
+            isSelected = selected == ShelfTab.MAPPING,
+            onClick = { onSelect(ShelfTab.MAPPING) },
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun ShelfTabChip(label: String, isSelected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val background = if (isSelected) {
+        Modifier.background(
+            Brush.linearGradient(colors = listOf(VioletRich, Spectral)),
+            RoundedCornerShape(7.dp),
+        )
+    } else {
+        Modifier
+    }
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(7.dp))
+            .then(background)
+            .pointerInput(onClick) {
+                awaitEachGesture {
+                    awaitFirstDown()
+                    val up = waitForUpOrCancellation()
+                    if (up != null) onClick()
+                }
+            }
+            .padding(vertical = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label.uppercase(),
+            style = MonoLabel,
+            color = if (isSelected) Color.White else InkFaint,
+        )
+    }
+}
+
+/**
+ * Mapping tab placeholder (task 10 scope only) — real screen-tap-mapping UI is Phase 2 (tasks
+ * P1-P6), explicitly gated behind a spike that hasn't run yet. Deliberately just a text label, not
+ * any of the mockup's chips/toggles/target-list content from `drawer-open-mockup.html`.
+ *
+ * **Task 16 addendum (AC7):** when [manualMode] is true (this session was force-shown via the QS
+ * tile or notification action rather than a normal accessibility-triggered watched-app entry), an
+ * additional explainer line is shown beneath the Phase-2 placeholder text, explaining specifically
+ * *why* mapping can't work right now in this session: mapping's Phase-2 tap-dispatch design
+ * (`P4`/`P5`) depends on `SliverAccessibilityService.dispatchGesture`, so a manually-forced sliver
+ * session — which by construction may exist precisely *because* accessibility is denied — has no
+ * guarantee that dispatch path is even available. This is honest, forward-looking copy: Phase 2
+ * mapping isn't built yet regardless of mode (P0-P6 are gated behind the P0 spike, not built in
+ * this codebase), so there is no actual mapping-disable *mechanism* to wire here — only truthful
+ * copy stating mapping is unavailable in this mode, per this task's own scope boundary.
+ */
+@Composable
+private fun ShelfMappingPlaceholder(manualMode: Boolean = false, modifier: Modifier = Modifier) {
+    Box(modifier = modifier.padding(16.dp), contentAlignment = Alignment.TopCenter) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = "Mapping — Phase 2, gated behind the P0 spike",
+                style = MonoCaption,
+                color = InkFaint,
+            )
+            if (manualMode) {
+                Text(
+                    text = "Manual-show mode: Accessibility is off, so mapping is unavailable " +
+                        "here. Enable Accessibility in Sliver's setup screen to unlock mapping " +
+                        "once it ships.",
+                    style = MonoCaption,
+                    color = InkFaint,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Push-back-to-close drag detector for the open panel's own body (see [ShelfPanel]'s doc comment
+ * on drag-surface choice). Deliberately simpler than [SliverCollapsed]'s three-way
+ * tap/drag/long-press disambiguation: the panel only needs two outcomes — a plain tap (passthrough
+ * to tab/content taps via nested `pointerInput` regions consuming first) or a horizontal drag
+ * (push-back-to-close), no long-press mode.
+ */
+private suspend fun PointerInputScope.shelfPushBackGestureDetector(
+    onDrag: (cumulativeDeltaPx: Float) -> Unit,
+    onDragEnd: () -> Unit,
+    onTap: () -> Unit,
+) {
+    awaitEachGesture {
+        val down = awaitFirstDown()
+        val touchSlop = viewConfiguration.touchSlop
+        var dragging = false
+        var cumulativeDeltaPx = 0f
+
+        while (true) {
+            val event = awaitPointerEvent(PointerEventPass.Main)
+            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+            if (!change.pressed) {
+                if (dragging) onDragEnd() else onTap()
+                break
+            }
+            val dragAmount = change.positionChange()
+            val totalDelta = change.position - down.position
+            if (!dragging && (abs(totalDelta.x) > touchSlop || abs(totalDelta.y) > touchSlop)) {
+                dragging = true
+            }
+            if (dragging && dragAmount.x != 0f) {
+                cumulativeDeltaPx += dragAmount.x
+                onDrag(cumulativeDeltaPx)
+                change.consume()
+            }
+        }
+    }
+}
