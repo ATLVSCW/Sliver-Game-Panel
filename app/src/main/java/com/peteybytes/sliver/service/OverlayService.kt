@@ -21,6 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.AndroidUiDispatcher
 import androidx.compose.ui.platform.ComposeView
 import com.peteybytes.sliver.data.SettingsRepository
 import com.peteybytes.sliver.data.model.DockSide
@@ -46,7 +47,6 @@ import com.peteybytes.sliver.ui.config.isUsageAccessGranted
 import com.peteybytes.sliver.ui.theme.SliverTheme
 import com.peteybytes.sliver.ui.theme.reducedMotionActive
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
@@ -284,7 +284,13 @@ class OverlayService : Service() {
         foregroundPackage = AppState.currentForegroundPackage.value
         startAsForeground(foregroundPackage)
 
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        // AndroidUiDispatcher.Main (not Dispatchers.Main.immediate) — it's a main-thread dispatcher
+        // *combined with* a MonotonicFrameClock (Choreographer-driven), which animateShelfOpen/
+        // animateShelfClosed's Animatable.animateTo calls require. Without a frame clock in this
+        // scope's context, animateTo throws IllegalStateException("A MonotonicFrameClock is not
+        // available...") the first time it's driven — there's no host Composable here to supply one
+        // implicitly (cf. OverlayLifecycleOwner's doc comment on why nothing here has a host).
+        val scope = CoroutineScope(SupervisorJob() + AndroidUiDispatcher.Main)
         serviceScope = scope
 
         // Keep the notification text (and future info-style header) in sync with the foreground app
@@ -894,7 +900,6 @@ class OverlayService : Service() {
                 }
             }
         }
-        owner.attachTo(composeView)
 
         val root = ShelfWindowRoot(this, onOutsideTouch = { onShelfOutsideTouch() }).apply {
             addView(
@@ -905,6 +910,11 @@ class OverlayService : Service() {
                 ),
             )
         }
+        // Owner must attach to `root` — the view actually added to the WindowManager below — not
+        // `composeView`; Compose's window recomposer looks up the ViewTree owners starting from the
+        // window root, and a wrapped ComposeView's own tag isn't visible from there (see
+        // OverlayLifecycleOwner.attachTo's doc comment).
+        owner.attachTo(root)
 
         val params = buildShelfLayoutParams(dockSide, revealPx = 0f)
         runCatching { windowManager.addView(root, params) }
