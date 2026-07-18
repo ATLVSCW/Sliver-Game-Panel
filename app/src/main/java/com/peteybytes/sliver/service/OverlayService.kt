@@ -100,8 +100,13 @@ class OverlayService : Service() {
      * [addShelfWindow]'s `setContent` block via `collectAsState`, combined with
      * [fpsEstimator]'s own flow into one [ShelfTelemetry] via [shelfTelemetryFrom] and passed down
      * to [ShelfPanel] — see that call site for the actual wiring.
+     *
+     * Constructed in [onCreate], not as a property initializer: [TelemetrySampler]'s constructor
+     * calls `context.applicationContext`, and a `Service`'s base context isn't attached yet during
+     * its own field-initializer/constructor phase (`attachBaseContext` runs after construction) —
+     * building this eagerly here throws a `NullPointerException` on every single service start.
      */
-    private val telemetrySampler = TelemetrySampler(this)
+    private lateinit var telemetrySampler: TelemetrySampler
 
     /**
      * Task 12: `Choreographer`-frame-callback-based display-smoothness *estimate* (AC8 — see
@@ -273,6 +278,7 @@ class OverlayService : Service() {
 
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         settingsRepository = SettingsRepository(applicationContext)
+        telemetrySampler = TelemetrySampler(this)
         OverlayServiceState.onServiceCreated()
 
         foregroundPackage = AppState.currentForegroundPackage.value
