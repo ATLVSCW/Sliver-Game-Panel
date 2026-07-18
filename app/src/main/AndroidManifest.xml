@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Sliver is provably offline: no android.permission.INTERNET is declared anywhere
+  in this manifest, and none should ever be added. Do not add network permissions.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+
+    <!--
+      Foreground service for the overlay (task 7). OverlayService promotes itself to foreground so
+      it survives while a watched app is playing. On API 34+ a foreground-service *type* is
+      mandatory; there is no dedicated type for "draw a WindowManager overlay HUD", so we use
+      FOREGROUND_SERVICE_SPECIAL_USE — the correct catch-all when no location/media/camera/etc. type
+      fits — and declare a <property> subtype on the service below. No INTERNET is (or ever will be)
+      requested; the overlay is fully offline.
+    -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+
+    <!--
+      Task 16 (AC7): required on API 33+ (targetSdk 36) for any notification to actually post,
+      including the pre-existing OverlayService FGS notification (task 7) and the new
+      ManualShowNotifier "show Sliver manually" notification. Declaring it here is necessary but
+      not sufficient — it must also be runtime-granted by the user on API 33+; this task does not
+      build a runtime-request flow (out of scope, see task 16's note), so on a fresh API 33+
+      install neither notification will display until the user separately grants it via system
+      Settings. Documented as a known limitation, not silently worked around.
+    -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!--
+      Package-visibility filtering (API 30+): without this, PackageManager.getInstalledApplications
+      only returns Sliver itself. We deliberately do NOT request the QUERY_ALL_PACKAGES permission
+      (a Play Store policy red flag for an app that has no real need to see every package, e.g.
+      other apps' internal libraries/services). Instead we declare the standard, non-invasive
+      <queries> intent filter for "apps with a launcher icon" — exactly the set a watched-apps
+      picker needs (users only ever want to watch something they can actually launch and play).
+    -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+
+    <application
+        android:allowBackup="true"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:roundIcon="@mipmap/ic_launcher"
+        android:supportsRtl="true"
+        android:theme="@android:style/Theme.Material.Light.NoActionBar">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!--
+          Foreground-package detection (task 6) + Phase 2 tap dispatch. android:name must remain
+          exactly ".service.SliverAccessibilityService" (i.e.
+          com.peteybytes.sliver.service.SliverAccessibilityService) to match the
+          ACCESSIBILITY_SERVICE_COMPONENT constant in ui/config/PermissionState.kt, which the
+          onboarding walkthrough (task 5) uses to check enabled-state.
+        -->
+        <service
+            android:name=".service.SliverAccessibilityService"
+            android:exported="true"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/accessibility_service_config" />
+        </service>
+
+        <!--
+          Overlay foreground service (task 7): owns the WindowManager and draws the collapsed
+          sliver. foregroundServiceType="specialUse" because no dedicated FGS type covers a
+          WindowManager overlay HUD; the required <property> declares the subtype string that Play
+          review reads. Started/stopped by SliverAccessibilityService on watched-app enter/leave.
+        -->
+        <service
+            android:name=".service.OverlayService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="overlay_telemetry_hud" />
+        </service>
+
+        <!--
+          QuickSettings tile (task 16, AC7): manual-show fallback for showing the sliver when
+          Accessibility is denied (or whenever the user just wants to force it up). Must be
+          exported + require BIND_QUICK_SETTINGS_TILE per the platform's TileService contract, and
+          declare the QS_TILE intent-filter action so it's discoverable in the "Edit tiles" picker.
+          android:icon is required for the tile to render in the QS panel; reusing the launcher
+          icon (no dedicated monochrome tile icon asset exists in this project yet).
+        -->
+        <service
+            android:name=".tile.SliverTileService"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+    </application>
+
+</manifest>

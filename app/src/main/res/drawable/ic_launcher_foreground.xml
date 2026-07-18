@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!--
+      Flat grey handheld/tablet-with-grips glyph, sized to sit inside the
+      adaptive-icon safe zone (66dp circle centered at 54,54).
+    -->
+    <group>
+        <!-- Left grip -->
+        <path
+            android:fillColor="#D9D7DC"
+            android:pathData="M28,38 C22.5,38 18,42.5 18,48 L18,64 C18,69.5 22.5,74 28,74 L33,74 L33,38 Z" />
+        <!-- Right grip -->
+        <path
+            android:fillColor="#D9D7DC"
+            android:pathData="M80,38 C85.5,38 90,42.5 90,48 L90,64 C90,69.5 85.5,74 80,74 L75,74 L75,38 Z" />
+        <!-- Central tablet/screen body -->
+        <path
+            android:fillColor="#D9D7DC"
+            android:pathData="M40,30 C37.24,30 35,32.24 35,35 L35,77 C35,79.76 37.24,82 40,82 L68,82 C70.76,82 73,79.76 73,77 L73,35 C73,32.24 70.76,30 68,30 Z M40,34 L68,34 C68.55,34 69,34.45 69,35 L69,73 L39,73 L39,35 C39,34.45 39.45,34 40,34 Z" />
+        <!-- Home/status dot -->
+        <path
+            android:fillColor="#D9D7DC"
+            android:pathData="M54,75.5 m-2.4,0 a2.4,2.4 0,1 1,4.8 0 a2.4,2.4 0,1 1,-4.8 0" />
+    </group>
+</vector>

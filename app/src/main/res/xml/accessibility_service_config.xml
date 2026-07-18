@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  SliverAccessibilityService config. This is the system-declared counterpart to the
+  AccessibilityServiceInfo set programmatically in onServiceConnected() — Android requires this XML
+  to be present so the OS can show the service in Settings > Accessibility even before it first
+  connects; the values here mirror (and are overridden at runtime by) the ones set in code.
+
+  accessibilityEventTypes: only window-state changes are needed for task 6 (foreground-package
+  detection). Tap-gesture dispatch (Phase 2 / task P4-P5) does not require additional event types
+  here — it uses dispatchGesture, not event-based capture.
+
+  packageNames intentionally omitted (not set to a fixed list): we need to observe transitions
+  into/out of arbitrary watched apps, which are user-configurable at runtime (see WatchedApps),
+  not a fixed set known at manifest-authoring time. Omitting this attribute means "receive events
+  for all packages", which is required for this design.
+
+  canRetrieveWindowContent + flagRetrieveInteractiveWindows: enables resolving
+  AccessibilityWindowInfo.type for the IME/system-window transient-window filtering heuristic
+  documented in SliverAccessibilityService's class doc comment.
+-->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityEventTypes="typeWindowStateChanged"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:accessibilityFlags="flagRetrieveInteractiveWindows"
+    android:canRetrieveWindowContent="true"
+    android:notificationTimeout="100"
+    android:description="@string/accessibility_service_description" />

@@ -1,0 +1,29 @@
+# Gradle
+.gradle/
+build/
+!gradle/wrapper/gradle-wrapper.jar
+
+# Local configuration (contains machine-specific SDK path)
+local.properties
+
+# Android Studio / IntelliJ
+.idea/
+*.iml
+.kotlin/
+captures/
+.navigation/
+.cxx/
+
+# Android
+*.apk
+*.aab
+*.ap_
+*.dex
+
+# Log/OS files
+*.log
+.DS_Store
+
+# Signing
+*.jks
+*.keystore
