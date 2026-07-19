@@ -6,9 +6,11 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.TabRowDefaults
+import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -56,13 +58,21 @@ class MainActivity : ComponentActivity() {
                 )
 
                 Column(modifier = Modifier.fillMaxSize()) {
+                    // Material3's TopAppBar (used inside OnboardingScreen/WatchedAppsScreen) pads
+                    // itself below the status bar by default; TabRow doesn't, so with
+                    // enableEdgeToEdge() it renders invisibly underneath the status bar unless
+                    // padded explicitly here.
                     TabRow(
+                        modifier = Modifier.statusBarsPadding(),
                         selectedTabIndex = selectedTab,
                         containerColor = StageBackground,
                         contentColor = SilverHi,
-                        indicator = { _ ->
+                        indicator = { tabPositions ->
+                            // Without tabIndicatorOffset, the indicator is "forced to fill up the
+                            // entire tab row" (per TabRow's own kdoc) — a solid block covering both
+                            // tab labels — instead of a thin underline beneath the selected tab.
                             TabRowDefaults.SecondaryIndicator(
-                                modifier = Modifier,
+                                modifier = Modifier.tabIndicatorOffset(tabPositions[selectedTab]),
                                 color = Spectral,
                             )
                         },
