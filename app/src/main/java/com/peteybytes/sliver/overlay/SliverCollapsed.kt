@@ -85,8 +85,11 @@ private const val PULSE_MAX_ALPHA = 0.9f
  * Two styles (from [SliverStyle], read from user settings by the service):
  *  - [SliverStyle.THIN_LINE] (default): a ~3 dp x ~75 dp lit line carrying the spectral-violet glow
  *    seam, near-invisible over the game.
- *  - [SliverStyle.INFO_STYLE]: a wider (~24 dp) element showing temp + FPS digits. The digits here
- *    are **static placeholders** ("42" / "60") — the real telemetry sampler is a later task (11/12).
+ *  - [SliverStyle.INFO_STYLE]: a wider (~24 dp) element showing live temp + FPS digits, fed by
+ *    [cpuTempCelsius]/[fpsEstimate] (task 19 — wired to the caller's already-running
+ *    `TelemetrySampler.snapshots`/`FpsEstimator.fpsEstimate`, the same live sources
+ *    [com.peteybytes.sliver.service.OverlayService] already collects for the temp-alert pulse and
+ *    the shelf's [ShelfTelemetry]).
  *
  * Around the visible content sits an invisible **hit zone** (~24 x 120 dp), larger than the drawn
  * line so the thin sliver stays easy to grab.
@@ -168,6 +171,18 @@ private const val PULSE_MAX_ALPHA = 0.9f
  *   [TempAlertMath.shouldPulse]). Recomposes live as the caller's collected telemetry/settings
  *   change; going from true back to false eases the glow out over [PULSE_STOP_MILLIS] rather than
  *   snapping off, satisfying this task's "disabling stops it" requirement smoothly.
+ * @param cpuTempCelsius live CPU/SoC thermal-zone reading (task 19), i.e.
+ *   `TelemetrySampler.snapshots.value.cpuTempCelsius` — CPU specifically, not GPU/battery, matching
+ *   what a single-line collapsed readout means by "temp" (the rail/Stats tab show all three zones
+ *   side by side because they have room to; the collapsed sliver has room for exactly one number,
+ *   and CPU is the zone [TempAlertMath.shouldPulse]/the rest of this file already treat as the
+ *   headline reading). Null before the sampler's first poll completes, or if no thermal zone could
+ *   be resolved at all — only used when [style] is [SliverStyle.INFO_STYLE], ignored for
+ *   [SliverStyle.THIN_LINE].
+ * @param fpsEstimate live FPS reading (task 19) from `FpsEstimator.fpsEstimate`, i.e. `0f` before
+ *   the estimator's first frame-interval window completes (the estimator itself has no "not yet
+ *   sampled" null state — see [com.peteybytes.sliver.telemetry.FpsEstimator]). Only used when
+ *   [style] is [SliverStyle.INFO_STYLE].
  * @param onTap invoked on a plain tap inside the hit zone. The caller toggles the drawer open/
  *   closed (task 9).
  * @param onVerticalDrag invoked repeatedly during a plain vertical drag with the raw pointer delta
@@ -196,6 +211,8 @@ fun SliverCollapsed(
     idleOpacity: Float = 1.0f,
     reduceMotion: Boolean = false,
     pulseAlert: Boolean = false,
+    cpuTempCelsius: Float? = null,
+    fpsEstimate: Float = 0f,
     modifier: Modifier = Modifier,
     onTap: () -> Unit = {},
     onVerticalDrag: (deltaPx: Float) -> Unit = {},
@@ -314,7 +331,7 @@ fun SliverCollapsed(
         ) {
             when (style) {
                 SliverStyle.THIN_LINE -> ThinLine()
-                SliverStyle.INFO_STYLE -> InfoStyle()
+                SliverStyle.INFO_STYLE -> InfoStyle(cpuTempCelsius = cpuTempCelsius, fpsEstimate = fpsEstimate)
             }
         }
     }
@@ -570,11 +587,21 @@ private fun ThinLine() {
 }
 
 /**
- * The optional info style: a ~24 dp-wide element showing placeholder temp + FPS digits using the
- * mono type scale. Values are **static placeholders** until the telemetry sampler task lands.
+ * The optional info style: a ~24 dp-wide element showing live temp + FPS digits using the mono
+ * type scale (task 19). [cpuTempCelsius]/[fpsEstimate] are plain values in, text out — same "data
+ * in, UI out" split as the rest of this file (see [SliverCollapsed]'s class doc comment); the
+ * caller ([com.peteybytes.sliver.service.OverlayService]) is responsible for live-collecting the
+ * actual `TelemetrySampler.snapshots`/`FpsEstimator.fpsEstimate` state.
+ *
+ * Reuses [formatTelemetryValue] (from `ShelfTelemetryRail.kt`, task 13) for the nullable-aware
+ * "n/a" fallback rather than inventing separate formatting here, so the collapsed sliver's
+ * pre-first-sample/zone-unavailable text matches the same convention the rail/Stats tab already
+ * use elsewhere in this file's package. Zero decimals (unlike the rail's one-decimal-place temps)
+ * to keep both lines to the same terse single/double-digit width this ~24 dp style was designed
+ * around.
  */
 @Composable
-private fun InfoStyle() {
+private fun InfoStyle(cpuTempCelsius: Float?, fpsEstimate: Float) {
     Column(
         modifier = Modifier
             .width(SliverWindowLayout.INFO_STYLE_WIDTH_DP.dp)
@@ -583,13 +610,13 @@ private fun InfoStyle() {
         verticalArrangement = Arrangement.Center,
     ) {
         Text(
-            text = "42°",
+            text = "${formatTelemetryValue(cpuTempCelsius, decimals = 0)}°",
             style = MonoCaption,
             color = SpectralSoft,
             textAlign = TextAlign.Center,
         )
         Text(
-            text = "60",
+            text = formatTelemetryValue(fpsEstimate, decimals = 0),
             style = MonoLabel,
             color = Spectral,
             textAlign = TextAlign.Center,
