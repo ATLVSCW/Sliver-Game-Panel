@@ -69,6 +69,38 @@ data class Settings(
     val tempAlertThresholdCelsius: Float = 45.0f,
     val thermalZoneSelection: ThermalZoneSelection = ThermalZoneSelection(),
     /**
+     * Master on/off switch for the Mapping feature (task P2), per spec.md's "mapping on/off
+     * toggle" — a single switch enabling/disabling the *active* [ProfilesState] profile's
+     * mappings without erasing anything (AC12). Deliberately lives here, not on [ProfilesState]:
+     * task P1's `ProfilesState` doc comment explicitly reserved this field for P2 ("the toggle
+     * itself is a separate `Settings` field added by task P2, not stored here"), since the toggle
+     * is a single global on/off, not per-profile data, and `Settings`/`ProfilesState` are already
+     * split into separate DataStore files by write-cadence/ownership (see
+     * `SettingsRepository`'s class doc comment) — the toggle is a `Settings`-shaped concern (a
+     * user preference toggled from the Mapping tab), not profile *content*.
+     *
+     * Defaults to `false`: on first run there is nothing mapped yet (the seeded `ProfilesState`
+     * default profile has no targets), so there is nothing useful to enable.
+     *
+     * As of task P2, this boolean only persists; it does not yet gate any real key-consuming
+     * behavior, since neither the capture layer (P4, `SliverAccessibilityService`) nor tap
+     * dispatch (P5) exist yet to be gated.
+     */
+    val mappingEnabled: Boolean = false,
+    /**
+     * Whether a tap dispatched by a bound controller press (task P5) shows a brief spectral-violet
+     * confirmation flash at the tapped on-screen point. Per spec.md AC10 ("shows a violet
+     * confirmation flash at the icon") and this task's brief ("optional violet confirmation flash
+     * (default on)"), so this **defaults to `true`** — the flash is the canonical CONTEXT.md
+     * "alive = violet" pressed/confirmation cue, on unless the user turns it off.
+     *
+     * Only governs the *visual* flash: the tap itself (the actual `dispatchGesture`) always fires on
+     * a bound press regardless of this flag — turning the flash off makes bound presses silent, not
+     * inert. Gated at emit time in `SliverAccessibilityService` (it only emits the flash event when
+     * this is on), so `OverlayService`'s flash renderer stays a dumb "event in, flash out" consumer.
+     */
+    val confirmationFlashEnabled: Boolean = true,
+    /**
      * Vertical position of the collapsed sliver along its docked edge, persisted **per
      * orientation** (task 8) since portrait and landscape screens have different usable heights
      * and a single shared value would put the sliver in the wrong place after a rotation.

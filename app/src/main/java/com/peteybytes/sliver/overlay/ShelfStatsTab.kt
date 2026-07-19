@@ -52,7 +52,7 @@ import com.peteybytes.sliver.ui.theme.color
  * **Temp-alert row (task 14):** task 10 deliberately left the mockup's `.row-alert` ("Temp alert ·
  * Pulse sliver above 65 °C") out of this tab, since task 10's scope was layout/placeholder-values
  * only, not a control that looks wired-up but does nothing when tapped. This task builds the real
- * thing: a toggle ([TempAlertSwitch]) bound to [tempAlertEnabled], plus a +/- stepper
+ * thing: a toggle ([ShelfSwitch]) bound to [tempAlertEnabled], plus a +/- stepper
  * ([TempAlertThresholdStepper], shown only while enabled) bound to [tempAlertThresholdCelsius] via
  * [TempAlertMath.nextThresholdCelsius]. The mockup itself has no stepper (it's a static screenshot
  * with the threshold baked into copy text) — a stepper was added here because this Stats tab is the
@@ -62,14 +62,17 @@ import com.peteybytes.sliver.ui.theme.color
  * **Clear cache row (task 15):** `drawer-open-mockup.html`'s `.big-btn` "Clear cache" element
  * (icon "⌫" + "Clear cache" title + "Opens storage · closes drawer" subtitle) literally lives in
  * that mockup's **Mapping** tab body, alongside "Key adapter" and the mapped-targets list.
- * Deliberately placed here (Stats tab) instead, not reproduced in [ShelfMappingPlaceholder]:
- * "Clear cache" (AC6) is a core v1 feature with no dependency on Mapping/Phase-2, while the Mapping
- * tab is explicitly a placeholder pending the P0 spike (task 10's own scope note) — wiring a real,
- * working action button underneath a tab whose whole content is "Mapping — Phase 2, gated behind
- * the P0 spike" text would either require partially un-stubbing that tab (out of this task's scope)
- * or ship a button no one can reach until Phase 2 ships. The Stats tab is the only currently-real,
- * currently-reachable surface, matching task 14's identical precedent (the temp-alert row was
- * likewise built into Stats rather than left where its mockup screenshot happened to show it).
+ * Deliberately placed here (Stats tab) instead, not in the Mapping tab ([ShelfMappingTab]):
+ * "Clear cache" (AC6) is a core v1 feature with no dependency on Mapping/Phase-2. At the time this
+ * decision was made (task 15), the Mapping tab was still a placeholder pending the P0 spike (task
+ * 10's own scope note) — wiring a real, working action button underneath a tab whose whole content
+ * was "Mapping — Phase 2, gated behind the P0 spike" text would either have required partially
+ * un-stubbing that tab (out of task 15's scope) or shipped a button no one could reach until Phase
+ * 2 shipped. The Stats tab was the only currently-real, currently-reachable surface, matching task
+ * 14's identical precedent (the temp-alert row was likewise built into Stats rather than left where
+ * its mockup screenshot happened to show it). Task P2 has since built the real Mapping tab, but
+ * "Clear cache" was never moved back — it stays here; see [ShelfMappingTab]'s own doc comment for
+ * what that tab covers instead.
  *
  * @param telemetry the live snapshot to render (see [ShelfTelemetryRail]'s matching doc comment).
  * @param tempAlertEnabled current `Settings.tempAlertEnabled`.
@@ -151,7 +154,7 @@ fun ShelfStatsTab(
 
 @Composable
 private fun FpsHeroRow(fps: TelemetryReading) {
-    StatCard {
+    ShelfCard {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -175,7 +178,7 @@ private fun StatBarRow(
     color: Color,
     note: String? = null,
 ) {
-    StatCard {
+    ShelfCard {
         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -211,7 +214,7 @@ private fun StatBarRow(
 
 /**
  * Temp-alert card (task 14), matching `drawer-stats-mockup.html`'s `.row-alert`: a label + live
- * description on the left, the on/off [TempAlertSwitch] on the right, and — only while [enabled] is
+ * description on the left, the on/off [ShelfSwitch] on the right, and — only while [enabled] is
  * true — a [TempAlertThresholdStepper] beneath so the threshold itself is reachable (see this file's
  * top doc comment for why a stepper was added beyond what the static mockup shows). The description
  * always reflects the *live* [thresholdCelsius] value (e.g. "Pulse sliver above 45 °C"), not the
@@ -224,7 +227,7 @@ private fun TempAlertRow(
     onEnabledChange: (Boolean) -> Unit,
     onThresholdChange: (Float) -> Unit,
 ) {
-    StatCard {
+    ShelfCard {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -239,7 +242,7 @@ private fun TempAlertRow(
                         color = InkFaint,
                     )
                 }
-                TempAlertSwitch(checked = enabled, onCheckedChange = onEnabledChange)
+                ShelfSwitch(checked = enabled, onCheckedChange = onEnabledChange)
             }
             if (enabled) {
                 TempAlertThresholdStepper(
@@ -305,46 +308,6 @@ private fun StepperButton(symbol: String, onClick: () -> Unit) {
 }
 
 /**
- * A small on/off switch matching `drawer-stats-mockup.html`'s `.switch` (38x21dp pill, violet-rich
- * -> spectral gradient thumb-track when on, silver/seam when off, white thumb). No Material 3
- * `Switch` is used (per this project's "no Material 3 default colors" rule, task 2) — this is a
- * minimal hand-built equivalent using only existing theme tokens ([VioletRich]/[Spectral]/[Seam]),
- * matching `ShelfPanel.kt`'s `ShelfTabChip` — the same gradient-pill technique already used there
- * for "selected/on" chrome.
- */
-@Composable
-private fun TempAlertSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
-    val trackModifier = if (checked) {
-        Modifier.background(Brush.linearGradient(colors = listOf(VioletRich, Spectral)))
-    } else {
-        Modifier.background(Seam.copy(alpha = 0.5f))
-    }
-    Box(
-        modifier = Modifier
-            .width(38.dp)
-            .height(21.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .then(trackModifier)
-            .pointerInput(onCheckedChange) {
-                awaitEachGesture {
-                    awaitFirstDown()
-                    val up = waitForUpOrCancellation()
-                    if (up != null) onCheckedChange(!checked)
-                }
-            }
-            .padding(2.dp),
-        contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(17.dp)
-                .clip(CircleShape)
-                .background(Color.White),
-        )
-    }
-}
-
-/**
  * "Clear cache" action row (task 15), matching `drawer-open-mockup.html`'s `.big-btn` element:
  * `display:flex;gap:10px` icon-swatch + title/subtitle stack, `background:rgba(255,255,255,.55)`,
  * `border:1px solid var(--seam)`, `border-radius:12px`, `padding:10px 11px` — reproduced here as
@@ -404,19 +367,5 @@ private fun ClearCacheButton(cacheSizeText: String?, onClick: () -> Unit) {
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun StatCard(content: @Composable () -> Unit) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(Color.White.copy(alpha = 0.5f))
-            .border(width = 1.dp, color = Seam, shape = RoundedCornerShape(12.dp))
-            .padding(horizontal = 11.dp, vertical = 9.dp),
-    ) {
-        content()
     }
 }

@@ -11,6 +11,7 @@ import android.graphics.PixelFormat
 import android.os.IBinder
 import android.util.Log
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.WindowManager
 import androidx.compose.animation.core.Animatable
@@ -25,20 +26,28 @@ import androidx.compose.ui.platform.AndroidUiDispatcher
 import androidx.compose.ui.platform.ComposeView
 import com.peteybytes.sliver.data.SettingsRepository
 import com.peteybytes.sliver.data.model.DockSide
+import com.peteybytes.sliver.data.model.ProfilesState
 import com.peteybytes.sliver.data.model.Settings
 import com.peteybytes.sliver.data.model.ShelfSizingMode
 import com.peteybytes.sliver.data.model.ShelfTab
 import com.peteybytes.sliver.data.model.SliverStyle
 import com.peteybytes.sliver.cache.CacheAssist
 import com.peteybytes.sliver.foreground.AppState
+import com.peteybytes.sliver.foreground.TapFlashEvent
 import com.peteybytes.sliver.overlay.SHELF_PANEL_WIDTH_DP
 import com.peteybytes.sliver.overlay.ShelfDragMath
 import com.peteybytes.sliver.overlay.ShelfPanel
 import com.peteybytes.sliver.overlay.ShelfTelemetry
 import com.peteybytes.sliver.overlay.ShelfWindowLayout
+import com.peteybytes.sliver.overlay.PlacementEditor
+import com.peteybytes.sliver.overlay.PlacementEditorController
 import com.peteybytes.sliver.overlay.SliverCollapsed
 import com.peteybytes.sliver.overlay.SliverDragMath
 import com.peteybytes.sliver.overlay.SliverWindowLayout
+import com.peteybytes.sliver.overlay.TAP_FLASH_GLOW_PADDING_DP
+import com.peteybytes.sliver.overlay.TAP_FLASH_MILLIS
+import com.peteybytes.sliver.overlay.TAP_FLASH_REDUCED_MILLIS
+import com.peteybytes.sliver.overlay.TapConfirmationFlash
 import com.peteybytes.sliver.overlay.TempAlertMath
 import com.peteybytes.sliver.overlay.shelfTelemetryFrom
 import com.peteybytes.sliver.telemetry.FpsEstimator
@@ -49,6 +58,7 @@ import com.peteybytes.sliver.ui.theme.reducedMotionActive
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -131,7 +141,7 @@ class OverlayService : Service() {
     // extra-less Intent on watched-app enter. Fallback path (task 16): SliverTileService or
     // ManualShowNotifier's notification action starts it with EXTRA_MANUAL_MODE = true, for use
     // when accessibility is denied (so the normal path can never fire) or whenever the user just
-    // wants to force-show the sliver. See ShelfPanel's `manualMode` param / ShelfMappingPlaceholder
+    // wants to force-show the sliver. See ShelfPanel's `manualMode` param / ShelfMappingTab
     // for where this flag surfaces as an explainer.
     //
     // Read-timing note: unlike every other per-session field above (foregroundPackage, dockSide,
@@ -222,6 +232,36 @@ class OverlayService : Service() {
 
     private var shelfSnapAnimation: kotlinx.coroutines.Job? = null
 
+    // ---- Task P3: placement editor window state ----
+    //
+    // A *third* WindowManager window (own root view + own OverlayLifecycleOwner, same reuse pattern
+    // as the shelf window), added when the Key adapter is pressed and removed on Done. Unlike the
+    // sliver/shelf windows it is intentionally **focusable** (no FLAG_NOT_FOCUSABLE) so its root view
+    // can read raw controller KeyEvents for the add-button "press a physical button" prompt — see
+    // `buildEditorLayoutParams`/`EditorWindowRoot` and PlacementEditorController's scope-boundary doc
+    // comment (this editor-local capture is architecturally separate from P4's always-on gameplay
+    // filter). Only ever present while a placement-editor session is open, so nothing here renders
+    // during play. All fields main-thread only, same as the shelf state above.
+
+    private var editorWindowRoot: android.view.View? = null
+    private var editorLifecycleOwner: OverlayLifecycleOwner? = null
+    private var editorController: PlacementEditorController? = null
+    private var editorProfileId: String? = null
+
+    private val isEditorPresent: Boolean get() = editorWindowRoot != null
+
+    // ---- Task P5: tap confirmation flash windows ----
+    //
+    // Each dispatched bound-press tap gets its own short-lived, tap-point-positioned overlay window
+    // rendering TapConfirmationFlash, added and then auto-removed after the flash completes (see
+    // showTapFlash). A flash needs to render at an arbitrary screen point, so it's its own tiny
+    // window rather than part of the edge-docked sliver/shelf windows. Crucially FLAG_NOT_TOUCHABLE
+    // so the flash never absorbs a touch over the game underneath (AC10 "disturbing no other
+    // input"). Tracked here only so any still-animating flashes are torn down if the service dies
+    // mid-flash; the normal removal path is each flash's own timed coroutine. Main-thread only.
+
+    private val activeFlashViews = mutableSetOf<android.view.View>()
+
     // ---- Task 10: shelf shell state (sizing mode, last tab, header label) ----
 
     /**
@@ -270,6 +310,23 @@ class OverlayService : Service() {
     // waste. See `CacheAssist`'s own class doc comment for the Usage-Access gating and
     // Intent-construction contract.
 
+    // ---- Task P2: Mapping tab ----
+    //
+    // `settingsRepository.profilesState` (task P1) is collected LIVE inside `addShelfWindow`'s
+    // `setContent` block, same `collectAsState` pattern/reasoning as `Settings.tempAlertEnabled`
+    // above: switching profiles (AC11) must make the newly active profile's targets visible in the
+    // already-open drawer immediately, not only on the next drawer open/close cycle. `mappingEnabled`
+    // (`Settings.mappingEnabled`, added by this task) rides along on the same already-live
+    // `liveSettings` collector `addShelfWindow` already reads for the temp-alert row — no second
+    // settings collector needed.
+    //
+    // Every P2 write (toggle, switch/create/rename profile) reuses this class's established
+    // "fire a suspend call on `serviceScope`, let the live collector above pick up the change"
+    // pattern (`onTempAlertEnabledChanged` et al.) — see each method below for specifics. Profile
+    // name validation (`ProfileNaming.isValidNewName`) happens in `ShelfMappingTab` itself before
+    // these callbacks are ever invoked (live, so the confirm button is disabled on invalid input),
+    // so the names arriving here are already trimmed/valid; no re-validation is done at this layer.
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
@@ -302,6 +359,13 @@ class OverlayService : Service() {
                     updateNotification(pkg)
                 }
             }
+        }
+
+        // Task P5: render a spectral-violet confirmation flash whenever the accessibility service
+        // dispatches a bound-press tap. It emits a TapFlashEvent (screen px) only when the flash
+        // setting is on, so this renders every event unconditionally — see showTapFlash + AppState.
+        scope.launch {
+            AppState.tapFlashes.collect { event -> showTapFlash(event) }
         }
 
         addSliverWindow()
@@ -749,6 +813,288 @@ class OverlayService : Service() {
     }
 
     /**
+     * User flipped the Mapping tab's on/off toggle (task P2): persist via
+     * [SettingsRepository.updateSettings], same transform-API pattern as
+     * [onTempAlertEnabledChanged]. No local mirror field is needed for the same reason as that
+     * method: `addShelfWindow` reads `Settings.mappingEnabled` live via `collectAsState`.
+     */
+    private fun onMappingEnabledChanged(enabled: Boolean) {
+        serviceScope?.launch {
+            settingsRepository.updateSettings { it.copy(mappingEnabled = enabled) }
+        }
+    }
+
+    /**
+     * User tapped the Mapping tab's "Key adapter" button (task P3): run the spec's exact end-to-end
+     * placement-editor flow — **drawer closes** ([animateShelfClosed], reusing task 9's own
+     * drawer-close animation), then the **movable floating mapping toolbar + existing circles** open
+     * in edit mode ([openPlacementEditor]). Done reverses it ([onEditorDone]: save, tear down the
+     * toolbar/circles, reopen the drawer). No-op if an editor is somehow already open.
+     */
+    private fun onKeyAdapterClicked() {
+        if (isEditorPresent) return
+        Log.i(TAG, "Key adapter tapped — opening placement editor")
+        animateShelfClosed()
+        openPlacementEditor()
+    }
+
+    /**
+     * Builds and adds the placement-editor window (task P3): a single fullscreen [ComposeView]
+     * (wrapped in an [EditorWindowRoot] for controller key capture — see that class + this class's
+     * "Task P3" field section) hosting [PlacementEditor], seeded with the active profile's existing
+     * targets so re-entry shows existing circles. Reads the active profile + orientation + screen
+     * metrics once at open time (same read-once pattern as [addSliverWindow]/[addShelfWindow]).
+     */
+    private fun openPlacementEditor() {
+        if (isEditorPresent) return
+
+        val profilesState = runCatching {
+            kotlinx.coroutines.runBlocking { settingsRepository.currentProfilesState() }
+        }.getOrNull() ?: ProfilesState()
+        val activeProfile = profilesState.profiles.firstOrNull { it.id == profilesState.activeProfileId }
+            ?: profilesState.profiles.firstOrNull()
+        editorProfileId = activeProfile?.id
+
+        val displayMetrics = resources.displayMetrics
+        val controller = PlacementEditorController(
+            initialProfile = activeProfile,
+            screenWidthPx = displayMetrics.widthPixels.toFloat(),
+            screenHeightPx = displayMetrics.heightPixels.toFloat(),
+            densityPx = displayMetrics.density,
+            isLandscape = isLandscape(),
+        )
+        editorController = controller
+
+        val reduceMotion = reducedMotionActive(this)
+        val owner = OverlayLifecycleOwner()
+        val composeView = ComposeView(this).apply {
+            setContent {
+                SliverTheme {
+                    PlacementEditor(
+                        controller = controller,
+                        reduceMotion = reduceMotion,
+                        onDone = { onEditorDone() },
+                    )
+                }
+            }
+        }
+        val root = EditorWindowRoot(this, controller).apply {
+            addView(
+                composeView,
+                android.widget.FrameLayout.LayoutParams(
+                    android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                    android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                ),
+            )
+            isFocusable = true
+            isFocusableInTouchMode = true
+        }
+        owner.attachTo(root)
+
+        runCatching { windowManager.addView(root, buildEditorLayoutParams()) }
+            .onFailure { Log.e(TAG, "Failed to add placement-editor window", it) }
+            .onSuccess {
+                editorWindowRoot = root
+                editorLifecycleOwner = owner
+                root.requestFocus()
+                // Suspend P4's always-on gameplay key filter while the editor's own focusable-window
+                // key capture is live, so the two don't fight for the same KeyEvent (see AppState).
+                AppState.setPlacementEditorOpen(true)
+                Log.i(TAG, "Placement editor opened (profile=${activeProfile?.name})")
+            }
+    }
+
+    /**
+     * Fullscreen, **focusable** overlay window for the editor. Deliberately omits FLAG_NOT_FOCUSABLE
+     * (which every other Sliver window sets) so [EditorWindowRoot.dispatchKeyEvent] can read raw
+     * controller KeyEvents during the add-button prompt — acceptable here (unlike P4's gameplay
+     * filter) because the game is dimmed and not expected to take input while a mapping is being
+     * placed. FLAG_LAYOUT_IN_SCREEN matches the sliver/shelf windows.
+     */
+    private fun buildEditorLayoutParams(): WindowManager.LayoutParams =
+        WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT,
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+        }
+
+    /**
+     * Toolbar's Done tapped (task P3): persist the edited target set onto the active profile
+     * (wholesale-replace its targets with [PlacementEditorController.buildTargets] — every other
+     * profile is left untouched, so AC12's "switching never erases bindings" still holds; the
+     * per-orientation slots are written correctly per the current orientation, leaving the other
+     * orientation's slot as the editor preserved it), tear down the editor window, and reopen the
+     * drawer (spec: "Done saves, the toolbar disappears, all targets go invisible, and the drawer
+     * reopens" — targets go invisible for free since the editor window is the only thing that ever
+     * draws them).
+     */
+    private fun onEditorDone() {
+        val controller = editorController
+        val profileId = editorProfileId
+        if (controller != null && profileId != null) {
+            val targets = controller.buildTargets()
+            serviceScope?.launch {
+                settingsRepository.updateProfilesState { current ->
+                    current.copy(
+                        profiles = current.profiles.map { profile ->
+                            if (profile.id == profileId) profile.copy(targets = targets) else profile
+                        },
+                    )
+                }
+            }
+        }
+        removePlacementEditor()
+        if (!isShelfWindowPresent) addShelfWindow()
+        animateShelfOpen()
+    }
+
+    /** Removes the placement-editor window from the WindowManager and clears its session state. */
+    private fun removePlacementEditor() {
+        // Editor closing: resume P4's gameplay key filter. Idempotent, so it's safe to call this on
+        // any teardown path (onEditorDone, onDestroy) even if no editor was open.
+        AppState.setPlacementEditorOpen(false)
+        editorWindowRoot?.let { view ->
+            runCatching { windowManager.removeViewImmediate(view) }
+                .onFailure { Log.w(TAG, "Failed to remove placement-editor window", it) }
+        }
+        editorWindowRoot = null
+        editorLifecycleOwner?.destroy()
+        editorLifecycleOwner = null
+        editorController = null
+        editorProfileId = null
+    }
+
+    // ---- Task P5: tap confirmation flash ----
+
+    /**
+     * Renders one spectral-violet tap confirmation flash (task P5 / AC10) at [event]'s screen point,
+     * in its own tiny, `FLAG_NOT_TOUCHABLE` overlay window (see the "Task P5" field section), then
+     * removes it after the flash completes. The window is sized to the tapped circle plus a glow
+     * pad (+ scale-pop headroom) and positioned so its center sits exactly on the tapped point.
+     *
+     * Reduced-motion (AC9): [reducedMotionActive] gates whether [TapConfirmationFlash] animates; the
+     * removal delay matches ([TAP_FLASH_REDUCED_MILLIS] vs [TAP_FLASH_MILLIS] + a small buffer so the
+     * fade-out finishes before teardown). Runs on [serviceScope] (main dispatcher) — the required
+     * thread for `WindowManager.addView`/`removeViewImmediate`.
+     */
+    private fun showTapFlash(event: TapFlashEvent) {
+        val reduceMotion = reducedMotionActive(this)
+        val glowPaddingPx = TAP_FLASH_GLOW_PADDING_DP * density
+        // Half-extent = tapped radius + scale-pop headroom (~1.1x) + glow padding, so neither the
+        // soft glow nor the pop is clipped by the window bounds.
+        val halfSizePx = (event.radiusPx * 1.1f + glowPaddingPx).coerceAtLeast(1f)
+        val sizePx = (halfSizePx * 2f).toInt()
+
+        val owner = OverlayLifecycleOwner()
+        val view = ComposeView(this).apply {
+            setContent {
+                SliverTheme {
+                    TapConfirmationFlash(radiusPx = event.radiusPx, reduceMotion = reduceMotion)
+                }
+            }
+        }
+        owner.attachTo(view)
+
+        val params = WindowManager.LayoutParams(
+            sizePx,
+            sizePx,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            // NOT_FOCUSABLE + NOT_TOUCHABLE: the flash is purely decorative and must never take focus
+            // or absorb a touch over the game (AC10). LAYOUT_IN_SCREEN so x/y are full-screen
+            // absolute, matching the coordinate space the tap was denormalized against.
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT,
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = (event.xPx - halfSizePx).toInt()
+            y = (event.yPx - halfSizePx).toInt()
+        }
+
+        val added = runCatching { windowManager.addView(view, params) }
+            .onFailure { Log.w(TAG, "Failed to add tap-flash window", it) }
+            .isSuccess
+        if (!added) {
+            owner.destroy()
+            return
+        }
+        activeFlashViews.add(view)
+
+        val holdMillis = if (reduceMotion) TAP_FLASH_REDUCED_MILLIS.toLong() else TAP_FLASH_MILLIS + 60L
+        serviceScope?.launch {
+            delay(holdMillis)
+            removeFlashView(view, owner)
+        } ?: removeFlashView(view, owner)
+    }
+
+    /** Removes a single flash window + destroys its lifecycle owner. Idempotent per view. */
+    private fun removeFlashView(view: android.view.View, owner: OverlayLifecycleOwner) {
+        if (!activeFlashViews.remove(view)) return
+        runCatching { windowManager.removeViewImmediate(view) }
+            .onFailure { Log.w(TAG, "Failed to remove tap-flash window", it) }
+        owner.destroy()
+    }
+
+    /** Tears down any still-animating flash windows on service destroy (belt-and-braces). */
+    private fun removeAllFlashWindows() {
+        activeFlashViews.toList().forEach { view ->
+            runCatching { windowManager.removeViewImmediate(view) }
+                .onFailure { Log.w(TAG, "Failed to remove tap-flash window on destroy", it) }
+        }
+        activeFlashViews.clear()
+    }
+
+    /**
+     * User picked a different profile from the Mapping tab's switch dialog (task P2, AC11):
+     * persist via [SettingsRepository.setActiveProfile]. No local mirror field is needed —
+     * `addShelfWindow` reads `ProfilesState` live via `collectAsState` (see this class's "Task P2:
+     * Mapping tab" doc section), so the newly active profile's targets appear the moment this
+     * write lands, with the previous profile's targets left untouched in [ProfilesState.profiles]
+     * (AC12 — switching never erases anything, it's a plain list plus an id reference).
+     */
+    private fun onSwitchProfileRequested(profileId: String) {
+        serviceScope?.launch {
+            settingsRepository.setActiveProfile(profileId)
+        }
+    }
+
+    /**
+     * User confirmed "+ New profile" (task P2) with an already-validated, trimmed name (validated
+     * live in [ShelfMappingTab] via `ProfileNaming.isValidNewName`, so no re-validation happens
+     * here — see this class's "Task P2: Mapping tab" doc section). The freshly created profile is
+     * immediately made active ([SettingsRepository.setActiveProfile]): a "+ New profile" tap is a
+     * request to *work in* that new profile next (there is nothing else to place targets into
+     * yet), so switching to it immediately is the more useful default over leaving the previous
+     * profile active and requiring a second manual switch.
+     */
+    private fun onCreateProfileRequested(name: String) {
+        serviceScope?.launch {
+            val newProfileId = settingsRepository.addProfile(name)
+            settingsRepository.setActiveProfile(newProfileId)
+        }
+    }
+
+    /**
+     * User confirmed a rename of the active profile (task P2) with an already-validated, trimmed
+     * new name. The target profile id is re-read fresh via
+     * [SettingsRepository.currentProfilesState] at write time (not a cached field) — renaming is a
+     * rare, tap-driven action, not a per-frame read, so a fresh suspend read here is simpler than
+     * threading an extra always-live "current active profile id" field through this service purely
+     * for this one call site.
+     */
+    private fun onRenameActiveProfileRequested(newName: String) {
+        serviceScope?.launch {
+            val activeProfileId = settingsRepository.currentProfilesState().activeProfileId
+            settingsRepository.renameProfile(activeProfileId, newName)
+        }
+    }
+
+    /**
      * Resolves [pkg] to a human-readable app label for the shelf header via
      * `PackageManager.getApplicationInfo(pkg, 0).loadLabel(pm)` (task 10), with a graceful
      * fallback chain: null package (state hasn't settled yet) or a `NameNotFoundException`/any
@@ -847,6 +1193,29 @@ class OverlayService : Service() {
         val emulatorLabel = resolveEmulatorLabel(foregroundPackage)
         val initialSettingsForShelf = settings ?: Settings()
 
+        // Task P6: read the current orientation once, here, the same read-once-per-shelf-open way
+        // as dockSide/emulatorLabel/currentShelfSizingMode/currentLastTab above (and exactly
+        // [isLandscape]'s own doc comment, which already explains why: there is no Activity in this
+        // ComposeView's hierarchy, so `LocalConfiguration.current` cannot live-recompose it on a
+        // physical rotation — the same reason [offsetForCurrentOrientation] reads fresh only at
+        // drag-end rather than holding a live Compose value). Threaded down through [ShelfPanel] to
+        // [ShelfMappingTab] so its targets list can mark a target "suspended" (no placement for this
+        // orientation) via `TapDispatchResolver.placementForOrientation`. This also matches this
+        // service's actual window lifecycle: grepping this file confirms there is no
+        // `onConfigurationChanged`/`ComponentCallbacks2`/display-listener anywhere, so a live
+        // rotation while the shelf is already open does not currently re-layout anything else about
+        // this window either — a read-once value here is no less "live" than the rest of the open
+        // shelf window already is. See the P6 task note for the full reasoning.
+        val isLandscapeForShelf = isLandscape()
+
+        // Task P2: read-once fallback for the live `profilesState.collectAsState` call below,
+        // same "sane default while the first live read settles" pattern as `initialSettingsForShelf`
+        // above — see this class's "Task P2: Mapping tab" doc section for why this is collected
+        // live rather than read-once like `settings`/`currentShelfSizingMode` above.
+        val initialProfilesStateForShelf = runCatching {
+            kotlinx.coroutines.runBlocking { settingsRepository.currentProfilesState() }
+        }.getOrNull() ?: ProfilesState()
+
         // Task 15: resolve the Clear-cache subtitle once per shelf-open — see this class's "Task
         // 15: cache assist" doc section. null (Usage Access not granted, no foreground package
         // known, or the query itself failed) falls back to ShelfStatsTab's own default subtitle;
@@ -873,6 +1242,12 @@ class OverlayService : Service() {
                     // as addSliverWindow's matching collectAsState — see this class's "Task 14:
                     // temp alert" doc section.
                     val liveSettings by settingsRepository.settings.collectAsState(initial = initialSettingsForShelf)
+                    // Task P2: live-collected (not read-once) so switching/creating/renaming a
+                    // profile updates this tab immediately while the drawer stays open — see this
+                    // class's "Task P2: Mapping tab" doc section.
+                    val liveProfilesState by settingsRepository.profilesState.collectAsState(
+                        initial = initialProfilesStateForShelf,
+                    )
                     ShelfPanel(
                         dockSide = dockSide,
                         emulatorLabel = emulatorLabel,
@@ -896,6 +1271,14 @@ class OverlayService : Service() {
                         // StateFlow collector for a value that cannot change mid-session in
                         // practice.
                         manualMode = manualMode,
+                        isLandscape = isLandscapeForShelf,
+                        profilesState = liveProfilesState,
+                        mappingEnabled = liveSettings.mappingEnabled,
+                        onMappingEnabledChange = { enabled -> onMappingEnabledChanged(enabled) },
+                        onKeyAdapterClick = { onKeyAdapterClicked() },
+                        onSwitchProfile = { profileId -> onSwitchProfileRequested(profileId) },
+                        onCreateProfile = { name -> onCreateProfileRequested(name) },
+                        onRenameActiveProfile = { name -> onRenameActiveProfileRequested(name) },
                     )
                 }
             }
@@ -1053,6 +1436,8 @@ class OverlayService : Service() {
 
         removeSliverWindow()
         removeShelfWindow()
+        removePlacementEditor()
+        removeAllFlashWindows()
 
         stopForeground(STOP_FOREGROUND_REMOVE)
         OverlayServiceState.onServiceDestroyed()
@@ -1149,5 +1534,32 @@ private class ShelfWindowRoot(
             onOutsideTouch()
         }
         return super.dispatchTouchEvent(event)
+    }
+}
+
+/**
+ * Root view for the **focusable** placement-editor window (task P3), hosting the editor's
+ * [ComposeView] as its single child so it can intercept raw controller [KeyEvent]s for the
+ * add-button "press a physical button" prompt.
+ *
+ * Key events dispatch only to the currently-focused window (there is no key analogue of
+ * `FLAG_WATCH_OUTSIDE_TOUCH` — see ADR-0003), so the editor window is added *without*
+ * `FLAG_NOT_FOCUSABLE` (unlike every other Sliver window) specifically so this override is invoked
+ * for controller buttons. While a capture prompt is active
+ * ([PlacementEditorController.isCapturing]) the event is forwarded to the controller, which
+ * accumulates the pressed keycode(s) (combos supported) and consumes them; otherwise — and for
+ * non-gamepad keys like BACK/volume — the event falls through to normal dispatch.
+ *
+ * This is a deliberately narrow, editor-only key reader; it is **not** P4's always-on gameplay
+ * capture filter (that lives in `SliverAccessibilityService`, over `FLAG_NOT_FOCUSABLE` windows) —
+ * see [PlacementEditorController]'s class doc comment for the full scope boundary.
+ */
+private class EditorWindowRoot(
+    context: android.content.Context,
+    private val controller: PlacementEditorController,
+) : android.widget.FrameLayout(context) {
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (controller.isCapturing && controller.onKeyEvent(event)) return true
+        return super.dispatchKeyEvent(event)
     }
 }
