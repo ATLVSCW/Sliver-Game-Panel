@@ -109,7 +109,9 @@ class OverlayService : Service() {
      * visibility signal. [TelemetrySampler.snapshots] is collected (task 13) inside
      * [addShelfWindow]'s `setContent` block via `collectAsState`, combined with
      * [fpsEstimator]'s own flow into one [ShelfTelemetry] via [shelfTelemetryFrom] and passed down
-     * to [ShelfPanel] — see that call site for the actual wiring.
+     * to [ShelfPanel] — see that call site for the actual wiring. Also collected independently
+     * inside [addSliverWindow]'s own `setContent` block (task 14, for the temp-alert pulse; task 19,
+     * for [SliverStyle.INFO_STYLE]'s live digits) so both stay live even while the shelf is closed.
      *
      * Constructed in [onCreate], not as a property initializer: [TelemetrySampler]'s constructor
      * calls `context.applicationContext`, and a `Service`'s base context isn't attached yet during
@@ -125,7 +127,8 @@ class OverlayService : Service() {
      * service's own lifecycle already *is* the "sliver/shelf visible" window (see this class's top
      * doc comment), so `onCreate`/`onDestroy` are the correct, minimal start/stop points here too.
      * [FpsEstimator.fpsEstimate] is collected (task 13) alongside [telemetrySampler.snapshots] —
-     * see [addShelfWindow].
+     * see [addShelfWindow]. Also collected inside [addSliverWindow] (task 19) for
+     * [SliverStyle.INFO_STYLE]'s live FPS digit.
      */
     private val fpsEstimator = FpsEstimator()
 
@@ -461,6 +464,12 @@ class OverlayService : Service() {
                     // not by anything the (lazily-added) shelf window does.
                     val liveSettings by settingsRepository.settings.collectAsState(initial = initialSettings)
                     val snapshot by telemetrySampler.snapshots.collectAsState()
+                    // Task 19: same live-collected source addShelfWindow already uses for
+                    // ShelfTelemetry (shelfTelemetryFrom) — collected here too so INFO_STYLE's
+                    // digits stay live even while the shelf/drawer is closed, matching this
+                    // window's existing "no dependency on the shelf window being present at all"
+                    // pattern already established for pulseAlert above.
+                    val fps by fpsEstimator.fpsEstimate.collectAsState()
                     val pulseAlert = TempAlertMath.shouldPulse(
                         enabled = liveSettings.tempAlertEnabled,
                         thresholdCelsius = liveSettings.tempAlertThresholdCelsius,
@@ -474,6 +483,8 @@ class OverlayService : Service() {
                         idleOpacity = idleOpacity,
                         reduceMotion = reduceMotion,
                         pulseAlert = pulseAlert,
+                        cpuTempCelsius = snapshot.cpuTempCelsius,
+                        fpsEstimate = fps,
                         onTap = { onSliverTap() },
                         onVerticalDrag = { deltaPx -> onVerticalDrag(deltaPx) },
                         onEdgeSwitchDrag = { cumulativeDeltaPx -> onEdgeSwitchDrag(cumulativeDeltaPx) },
