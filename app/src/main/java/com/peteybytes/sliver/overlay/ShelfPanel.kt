@@ -37,7 +37,9 @@ import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.unit.dp
 import com.peteybytes.sliver.data.model.DockSide
 import com.peteybytes.sliver.data.model.ProfilesState
+import com.peteybytes.sliver.data.model.ShelfSizingMode
 import com.peteybytes.sliver.data.model.ShelfTab
+import com.peteybytes.sliver.data.model.SliverStyle
 import com.peteybytes.sliver.ui.theme.FrostedSurface
 import com.peteybytes.sliver.ui.theme.Ink
 import com.peteybytes.sliver.ui.theme.InkFaint
@@ -155,6 +157,18 @@ private const val DEFAULT_TEMP_ALERT_THRESHOLD_C = 45.0f
  *   through to [ShelfMappingTab] so its targets list can mark a target "suspended" via
  *   `service.TapDispatchResolver.placementForOrientation` when it has no placement for this
  *   orientation, per AC13's "remap for this orientation" hint.
+ * @param sliverStyle task 21: current `Settings.sliverStyle`, rendered by the Stats tab's Display
+ *   section "Info style" toggle — see [ShelfStatsTab]'s matching parameter doc comment.
+ * @param onSliverStyleChange task 21: invoked once per toggle tap; the caller persists via
+ *   `SettingsRepository.updateSettings`.
+ * @param opacityWhenIdle task 21: current `Settings.opacityWhenIdle`, rendered by the Stats tab's
+ *   "Idle opacity" stepper.
+ * @param onOpacityWhenIdleChange task 21: invoked once per stepper tap with the new (already-
+ *   clamped) value; the caller persists the same way as [onSliverStyleChange].
+ * @param shelfSizingMode task 21: current `Settings.shelfSizingMode`, rendered by the Stats tab's
+ *   "Full-height shelf" toggle.
+ * @param onShelfSizingModeChange task 21: invoked once per toggle tap; see [ShelfStatsTab]'s
+ *   matching parameter doc comment for why this applies on the next drawer open, not live.
  */
 @Composable
 fun ShelfPanel(
@@ -183,6 +197,12 @@ fun ShelfPanel(
     onCreateProfile: (String) -> Unit = {},
     onRenameActiveProfile: (String) -> Unit = {},
     isLandscape: Boolean = false,
+    sliverStyle: SliverStyle = SliverStyle.THIN_LINE,
+    onSliverStyleChange: (SliverStyle) -> Unit = {},
+    opacityWhenIdle: Float = 1.0f,
+    onOpacityWhenIdleChange: (Float) -> Unit = {},
+    shelfSizingMode: ShelfSizingMode = ShelfSizingMode.FULL_HEIGHT,
+    onShelfSizingModeChange: (ShelfSizingMode) -> Unit = {},
 ) {
     val currentOnPushBackDrag = rememberUpdatedState(onPushBackDrag)
     val currentOnPushBackDragEnd = rememberUpdatedState(onPushBackDragEnd)
@@ -258,6 +278,12 @@ fun ShelfPanel(
                                 onTempAlertThresholdChange = onTempAlertThresholdChange,
                                 cacheSizeText = cacheSizeText,
                                 onClearCacheClick = onClearCacheClick,
+                                sliverStyle = sliverStyle,
+                                onSliverStyleChange = onSliverStyleChange,
+                                opacityWhenIdle = opacityWhenIdle,
+                                onOpacityWhenIdleChange = onOpacityWhenIdleChange,
+                                shelfSizingMode = shelfSizingMode,
+                                onShelfSizingModeChange = onShelfSizingModeChange,
                                 modifier = Modifier.fillMaxSize(),
                             )
                             ShelfTab.MAPPING -> ShelfMappingTab(

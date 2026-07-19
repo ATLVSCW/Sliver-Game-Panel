@@ -3,9 +3,25 @@
   Sliver is provably offline: no android.permission.INTERNET is declared anywhere
   in this manifest, and none should ever be added. Do not add network permissions.
 -->
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+
+    <!--
+      Task 20: without this declaration, Sliver can never appear in Settings -> Apps ->
+      Special access -> Usage data access at all (confirmed empirically per review.md Finding 3),
+      so isUsageAccessGranted()'s AppOpsManager check (PermissionState.kt) has no way to ever be
+      satisfied by a real user. PACKAGE_USAGE_STATS is a "special access" permission, not a
+      dangerous runtime permission and not INTERNET; there is still no runtime prompt, the user
+      must flip it on manually in system Settings, same as before. tools:ignore="ProtectedPermissions"
+      suppresses the lint/build warning Android Studio raises for this normally system-app-only
+      permission; declaring it here is the standard, sanctioned mechanism for a regular app to
+      become listed/grantable on that settings screen.
+    -->
+    <uses-permission
+        android:name="android.permission.PACKAGE_USAGE_STATS"
+        tools:ignore="ProtectedPermissions" />
 
     <!--
       Foreground service for the overlay (task 7). OverlayService promotes itself to foreground so

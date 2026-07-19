@@ -177,7 +177,15 @@ class OverlayService : Service() {
      */
     private var currentDockSide: DockSide by mutableStateOf(DockSide.RIGHT)
 
-    /** Sliver style currently applied (read once at attach, per task 7 — unchanged by task 8). */
+    /**
+     * Sliver style applied at the moment the window was last (re)attached (task 7). No longer the
+     * source `SliverCollapsed` renders from — task 21 switched that to a live `collectAsState` read
+     * (see the "Task 14: temp alert" doc section below, which this now follows the same reasoning
+     * as) so the Stats tab's "Info style" toggle takes effect immediately without needing a window
+     * re-add. Kept only for [buildLayoutParams]'s window-size calculation at attach time (which,
+     * per `SliverWindowLayout.windowSizeDp`'s doc comment, is actually identical for both styles
+     * today, but this keeps the call site style-aware in case that ever changes).
+     */
     private var currentStyle: SliverStyle = SliverStyle.THIN_LINE
 
     /**
@@ -283,21 +291,33 @@ class OverlayService : Service() {
 
     // ---- Task 14: temp alert ----
     //
-    // Unlike every other `Settings` field this service reads (dock side, style, idle opacity,
-    // shelf sizing, last tab — all read *once* at the relevant window's add time, per those
-    // sections' own doc comments), `tempAlertEnabled`/`tempAlertThresholdCelsius` are collected
-    // LIVE via `settingsRepository.settings.collectAsState(...)` inside both `addSliverWindow`'s
-    // and `addShelfWindow`'s `setContent` blocks. This is deliberate: the sliver window is
-    // long-lived (added once per watched-app session) and must start/stop pulsing the moment the
-    // always-running `telemetrySampler` crosses the threshold or the user disables the alert from
-    // the (separately windowed) Stats tab — waiting for the next window-add would mean the pulse
-    // could only ever change on the next drawer open/close, which fails this task's "disabling
-    // stops it" requirement outright. See `TempAlertMath.shouldPulse`'s doc comment for the actual
-    // decision logic and trigger-source reasoning, and `SliverCollapsed`'s "Temp alert pulse" doc
-    // section for how `pulseAlert` drives the collapsed sliver's glow animation. The Stats tab's
-    // toggle/stepper row writes back through the same `settingsRepository.updateSettings { }`
-    // transform API already used by every prior settings-writing task (`onTempAlertEnabledChanged`/
-    // `onTempAlertThresholdChanged`, below).
+    // Unlike dock side/shelf sizing/last tab (all read *once* at the relevant window's add time,
+    // per those sections' own doc comments), `tempAlertEnabled`/`tempAlertThresholdCelsius` are
+    // collected LIVE via `settingsRepository.settings.collectAsState(...)` inside both
+    // `addSliverWindow`'s and `addShelfWindow`'s `setContent` blocks. This is deliberate: the
+    // sliver window is long-lived (added once per watched-app session) and must start/stop pulsing
+    // the moment the always-running `telemetrySampler` crosses the threshold or the user disables
+    // the alert from the (separately windowed) Stats tab — waiting for the next window-add would
+    // mean the pulse could only ever change on the next drawer open/close, which fails this task's
+    // "disabling stops it" requirement outright. See `TempAlertMath.shouldPulse`'s doc comment for
+    // the actual decision logic and trigger-source reasoning, and `SliverCollapsed`'s "Temp alert
+    // pulse" doc section for how `pulseAlert` drives the collapsed sliver's glow animation. The
+    // Stats tab's toggle/stepper row writes back through the same `settingsRepository.updateSettings
+    // { }` transform API already used by every prior settings-writing task
+    // (`onTempAlertEnabledChanged`/`onTempAlertThresholdChanged`, below).
+    //
+    // Task 21 note: `sliverStyle`/`opacityWhenIdle` were *originally* read once at window-add time
+    // (like dock side/shelf sizing above) — that was fine while nothing could ever change them
+    // (Finding 4: no UI control existed at all). Now that the Stats tab's Display section can
+    // change them mid-session, `addSliverWindow` reads them the same LIVE way as
+    // `tempAlertEnabled`/`tempAlertThresholdCelsius` above (same `liveSettings` collector, no
+    // second collector needed) so the "Info style" toggle and "Idle opacity" stepper apply to the
+    // already-open sliver immediately. `shelfSizingMode` stayed read-once-per-open (see that
+    // section's doc comment): it drives the shelf *window's* height at `LayoutParams` construction
+    // time, not a plain Compose-recomposed value, so a live mid-session resize would need a
+    // materially bigger change (tearing down/re-adding the window, or a live `updateViewLayout`
+    // height change) than this task's "add the missing write path" scope — the review's own verify
+    // line only asks that it "changes drawer height", not that it does so without a close/reopen.
 
     // ---- Task 15: cache assist ----
     //
@@ -432,8 +452,11 @@ class OverlayService : Service() {
             kotlinx.coroutines.runBlocking { settingsRepository.currentSettings() }
         }.getOrNull()
         val dockSide = settings?.dockSide ?: DockSide.RIGHT
+        // `idleOpacity` has no local val here (unlike `style`/`dockSide`): it drives no window-size
+        // or LayoutParams decision, only a plain composable parameter, so there is nothing for it
+        // to seed before the Composable below runs — it's read straight from `liveSettings` there
+        // (task 21; see the "Task 21 note" doc comment a few lines up).
         val style = settings?.sliverStyle ?: SliverStyle.THIN_LINE
-        val idleOpacity = settings?.opacityWhenIdle ?: 1.0f
 
         density = resources.displayMetrics.density
         val displayMetrics = resources.displayMetrics
@@ -463,6 +486,11 @@ class OverlayService : Service() {
                     // driven by this service's own always-running telemetrySampler/settingsRepository,
                     // not by anything the (lazily-added) shelf window does.
                     val liveSettings by settingsRepository.settings.collectAsState(initial = initialSettings)
+                    // Task 21: sliverStyle/opacityWhenIdle now read from the same live collector as
+                    // tempAlertEnabled/tempAlertThresholdCelsius above (see this class's "Task 21
+                    // note" in the "Task 14: temp alert" doc section) rather than the once-read
+                    // local `style` val above — that local still exists only to build the initial
+                    // WindowManager LayoutParams/log line before this Composable has ever run.
                     val snapshot by telemetrySampler.snapshots.collectAsState()
                     // Task 19: same live-collected source addShelfWindow already uses for
                     // ShelfTelemetry (shelfTelemetryFrom) — collected here too so INFO_STYLE's
@@ -479,8 +507,8 @@ class OverlayService : Service() {
                     )
                     SliverCollapsed(
                         dockSide = currentDockSide,
-                        style = currentStyle,
-                        idleOpacity = idleOpacity,
+                        style = liveSettings.sliverStyle,
+                        idleOpacity = liveSettings.opacityWhenIdle,
                         reduceMotion = reduceMotion,
                         pulseAlert = pulseAlert,
                         cpuTempCelsius = snapshot.cpuTempCelsius,
@@ -832,6 +860,48 @@ class OverlayService : Service() {
     private fun onMappingEnabledChanged(enabled: Boolean) {
         serviceScope?.launch {
             settingsRepository.updateSettings { it.copy(mappingEnabled = enabled) }
+        }
+    }
+
+    /**
+     * User flipped the Stats tab's Display-section "Info style" toggle (task 21): persist via
+     * [SettingsRepository.updateSettings], same transform-API pattern as
+     * [onTempAlertEnabledChanged]/[onMappingEnabledChanged]. No local mirror field is needed, same
+     * reason as those two: `addSliverWindow` now reads `Settings.sliverStyle` live via
+     * `collectAsState` (see this class's "Task 21 note" doc comment) rather than once at attach
+     * time, so this write alone is enough to update the already-open sliver immediately.
+     */
+    private fun onSliverStyleChanged(style: SliverStyle) {
+        serviceScope?.launch {
+            settingsRepository.updateSettings { it.copy(sliverStyle = style) }
+        }
+    }
+
+    /**
+     * User tapped the Stats tab's Display-section "Idle opacity" stepper (task 21): persist the new
+     * (already-clamped by [IdleOpacityMath.nextOpacity]) value. See [onSliverStyleChanged]'s doc
+     * comment for why no local mirror field is needed — `addSliverWindow` reads
+     * `Settings.opacityWhenIdle` live the same way.
+     */
+    private fun onOpacityWhenIdleChanged(opacity: Float) {
+        serviceScope?.launch {
+            settingsRepository.updateSettings { it.copy(opacityWhenIdle = opacity) }
+        }
+    }
+
+    /**
+     * User flipped the Stats tab's Display-section "Full-height shelf" toggle (task 21): persist
+     * via [SettingsRepository.updateSettings]. Unlike [onSliverStyleChanged]/
+     * [onOpacityWhenIdleChanged], `Settings.shelfSizingMode` is still read once per
+     * [addShelfWindow] call (see `currentShelfSizingMode`'s doc comment and this class's "Task 21
+     * note") — it drives the shelf window's actual height at `LayoutParams` construction time, so a
+     * change made while the drawer is already open is picked up the next time it's opened (window
+     * torn down and re-added on every close, per this section's own "added lazily... removed once
+     * fully closed" doc comment), not applied to the currently-visible window live.
+     */
+    private fun onShelfSizingModeChanged(mode: ShelfSizingMode) {
+        serviceScope?.launch {
+            settingsRepository.updateSettings { it.copy(shelfSizingMode = mode) }
         }
     }
 
@@ -1289,6 +1359,16 @@ class OverlayService : Service() {
                         onKeyAdapterClick = { onKeyAdapterClicked() },
                         onSwitchProfile = { profileId -> onSwitchProfileRequested(profileId) },
                         onCreateProfile = { name -> onCreateProfileRequested(name) },
+                        // Task 21: live-collected the same way tempAlertEnabled/mappingEnabled are
+                        // above (see this class's "Task 21 note" doc comment) so the Display
+                        // section's rows never disagree with a change written from the sliver's own
+                        // live-collected read in addSliverWindow.
+                        sliverStyle = liveSettings.sliverStyle,
+                        onSliverStyleChange = { style -> onSliverStyleChanged(style) },
+                        opacityWhenIdle = liveSettings.opacityWhenIdle,
+                        onOpacityWhenIdleChange = { opacity -> onOpacityWhenIdleChanged(opacity) },
+                        shelfSizingMode = liveSettings.shelfSizingMode,
+                        onShelfSizingModeChange = { mode -> onShelfSizingModeChanged(mode) },
                         onRenameActiveProfile = { name -> onRenameActiveProfileRequested(name) },
                     )
                 }
