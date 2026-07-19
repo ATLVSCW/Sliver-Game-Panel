@@ -2,11 +2,18 @@ package com.peteybytes.sliver.service
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
+import android.accessibilityservice.GestureDescription
 import android.content.Intent
+import android.content.res.Configuration
+import android.graphics.Path
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
+import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
 import androidx.core.content.ContextCompat
 import com.peteybytes.sliver.data.SettingsRepository
+import com.peteybytes.sliver.data.model.Target
 import com.peteybytes.sliver.foreground.AppState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -18,8 +25,8 @@ private const val TAG = "SliverA11y"
 
 /**
  * Job (a) from CONTEXT.md's "accessibility service" definition: report foreground-package changes
- * so the overlay can show/hide. Job (b), tap-gesture dispatch, is Phase 2 (task P4/P5) and is
- * deliberately not implemented here.
+ * so the overlay can show/hide. Job (b), controller key capture (P4) + tap-gesture dispatch (P5),
+ * is implemented here too — see the "Controller key capture" and "Tap dispatch" sections below.
  *
  * ## Transient-window filtering heuristic
  *
@@ -68,16 +75,82 @@ private const val TAG = "SliverA11y"
  * updated on a `CoroutineScope` tied to the service's own lifecycle (created in
  * `onServiceConnected`, cancelled in `onDestroy`). Every event decision reads the cache
  * synchronously — no suspend/blocking calls on the hot path.
+ *
+ * ## Controller key capture (task P4 / ADR-0003)
+ *
+ * Alongside foreground detection this service is also Phase 2's capture layer. With
+ * `canRequestFilterKeyEvents="true"` (XML config) + `FLAG_REQUEST_FILTER_KEY_EVENTS` (set in
+ * [onServiceConnected] below), [onKeyEvent] is invoked for every key event *before* it reaches the
+ * focused app; `return true` consumes a bound, enabled button (the emulator never sees it) and
+ * `return false` passes everything else through untouched — exactly AC14. The overlay windows stay
+ * `FLAG_NOT_FOCUSABLE` and are *not* involved (ADR-0003 rejects the overlay-focus mechanism); this
+ * is why the capture layer lives here, not on `OverlayService`.
+ *
+ * The pure consume/pass-through + combo decision is in [KeyCaptureResolver] (plain-JVM unit-tested,
+ * mirroring [ForegroundTransitionResolver]); [onKeyEvent] is a thin adapter that reads the framework
+ * event and feeds the resolver its cached inputs. Those inputs use the **same non-blocking caching
+ * pattern** as `watchedPackagesCache`: `Settings.mappingEnabled` and the active profile's targets
+ * are each collected once into a `@Volatile` field on [serviceScope], never read via a blocking
+ * DataStore call on the hot key-dispatch callback. The "is the placement editor open" gate is read
+ * straight off [AppState.isPlacementEditorOpen]'s `StateFlow.value` (a cheap volatile read, no
+ * caching needed) so P4's filter stays fully suspended while P3's editor owns key input.
+ *
+ * ## Tap dispatch + confirmation flash (task P5 / AC10)
+ *
+ * When [KeyCaptureResolver] reports a non-null `firedTarget` (a binding's full keycode set just
+ * completed), [onKeyEvent] dispatches an actual tap at that target's mapped point via
+ * `dispatchGesture` (requires `canPerformGestures="true"` in the XML config — added for P5) and,
+ * when `Settings.confirmationFlashEnabled` is on, emits a [AppState.emitTapFlash] event so
+ * `OverlayService` (the only component with a `WindowManager`) can render the spectral-violet flash.
+ *
+ * Two things guard the dispatch, both handled here rather than in the pure resolver:
+ *  1. **Orientation safety (the in-scope half of P6).** The `firedTarget` is orientation-independent
+ *     (see [KeyCaptureResolver]); before tapping we look up the *current* orientation's placement via
+ *     [TapDispatchResolver.placementForOrientation]. A `null` result means "no placement for this
+ *     orientation" — we **skip the dispatch entirely** (do not mis-tap a nonexistent point). P6 will
+ *     later attach a "remap for this orientation" hint to that same skip; P5 only owns not-misfiring.
+ *  2. **Threading.** [onKeyEvent] runs on the framework key-dispatch thread. The pure point math runs
+ *     inline (cheap), but the `dispatchGesture` call itself is posted to the main thread via
+ *     [mainHandler] — both to avoid any risk from calling it off the main thread and to never block
+ *     the key-dispatch thread on gesture injection. Screen metrics/orientation are read fresh at
+ *     dispatch time (a rare, press-driven event) from this service's own `resources`, so a rotation
+ *     mid-session taps the right coordinate space.
+ *
+ * The tap fires regardless of `confirmationFlashEnabled`; only the *visual* flash is gated by it.
  */
 class SliverAccessibilityService : AccessibilityService() {
 
     private var serviceScope: CoroutineScope? = null
     private lateinit var settingsRepository: SettingsRepository
     private lateinit var resolver: ForegroundTransitionResolver
+    private val keyCaptureResolver = KeyCaptureResolver()
 
     /** Locally cached mirror of the current watched-apps set; see class doc for why. */
     @Volatile
     private var watchedPackagesCache: Set<String> = emptySet()
+
+    /** Cached global mapping on/off toggle (see class doc's "Controller key capture" section). */
+    @Volatile
+    private var mappingEnabledCache: Boolean = false
+
+    /** Cached active-profile targets — the "currently-enabled bound buttons" source for [onKeyEvent]. */
+    @Volatile
+    private var activeProfileTargetsCache: List<Target> = emptyList()
+
+    /**
+     * Cached `Settings.confirmationFlashEnabled` (task P5), same non-blocking pattern as
+     * [mappingEnabledCache] — read on the hot key-dispatch path to decide whether to emit a flash
+     * event after a tap. Only gates the *visual* flash; the tap itself always dispatches.
+     */
+    @Volatile
+    private var confirmationFlashEnabledCache: Boolean = true
+
+    /**
+     * Main-thread handler used to post [dispatchGesture] off the key-dispatch thread (see the class
+     * doc's "Threading" note). Created lazily on first use; the main looper always exists for a
+     * running service.
+     */
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -98,7 +171,12 @@ class SliverAccessibilityService : AccessibilityService() {
             // FLAG_RETRIEVE_INTERACTIVE_WINDOWS above and by the canRetrieveWindowContent="true"
             // attribute in res/xml/accessibility_service_config.xml (which the system reads on
             // service registration, before onServiceConnected ever runs).
-            flags = AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+            // FLAG_REQUEST_FILTER_KEY_EVENTS enables the P4 controller key-capture filter
+            // ([onKeyEvent]); it is the code-side counterpart to canRequestFilterKeyEvents="true" +
+            // flagRequestFilterKeyEvents in res/xml/accessibility_service_config.xml (the system
+            // reads the XML capability on registration; this flag arms the callback at runtime).
+            flags = AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS or
+                AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS
         }
 
         settingsRepository = SettingsRepository(applicationContext)
@@ -109,6 +187,20 @@ class SliverAccessibilityService : AccessibilityService() {
         scope.launch {
             settingsRepository.watchedApps.collect { watchedApps ->
                 watchedPackagesCache = watchedApps.packages
+            }
+        }
+        // P4 capture-layer caches, same non-blocking pattern as watchedPackagesCache above.
+        scope.launch {
+            settingsRepository.settings.collect { settings ->
+                mappingEnabledCache = settings.mappingEnabled
+                confirmationFlashEnabledCache = settings.confirmationFlashEnabled
+            }
+        }
+        scope.launch {
+            settingsRepository.profilesState.collect { state ->
+                val active = state.profiles.firstOrNull { it.id == state.activeProfileId }
+                    ?: state.profiles.firstOrNull()
+                activeProfileTargetsCache = active?.targets.orEmpty()
             }
         }
     }
@@ -137,6 +229,89 @@ class SliverAccessibilityService : AccessibilityService() {
                 // at info level to avoid log spam on frequent transient events (IME show/hide
                 // etc.); left as a no-op rather than a debug log for the same reason.
             }
+        }
+    }
+
+    /**
+     * The P4 controller key-capture filter (ADR-0003). Invoked for every key event *before* it
+     * reaches the focused app; returning `true` consumes it (the emulator never sees it), `false`
+     * passes it through untouched. All the decision logic lives in [keyCaptureResolver] (pure,
+     * unit-tested); this override only reads the framework event + cached state and forwards the
+     * result. On a completed binding ([KeyCaptureDecision.firedTarget] non-null) it dispatches the
+     * P5 tap + confirmation flash — see [onBoundTargetFired].
+     */
+    override fun onKeyEvent(event: KeyEvent): Boolean {
+        val decision = keyCaptureResolver.onKeyEvent(
+            keyCode = event.keyCode,
+            action = event.action,
+            mappingEnabled = mappingEnabledCache,
+            editorOpen = AppState.isPlacementEditorOpen.value,
+            targets = activeProfileTargetsCache,
+        )
+        decision.firedTarget?.let { onBoundTargetFired(it) }
+        return decision.consume
+    }
+
+    /**
+     * A bound press just completed [target]'s binding (task P5). Resolve the current orientation's
+     * placement; if there is none, **skip** — a target placed only in the other orientation is
+     * "suspended" here, not mis-tapped (P6 will add the remap hint to this same skip). Otherwise
+     * denormalize its center to screen px (reusing P3's `PlacementEditorMath` via
+     * [TapDispatchResolver]) and dispatch a synthetic tap there, plus the confirmation flash if
+     * enabled. See the class doc's "Tap dispatch" section for the threading/orientation reasoning.
+     */
+    private fun onBoundTargetFired(target: Target) {
+        val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val placement = TapDispatchResolver.placementForOrientation(target, landscape)
+        if (placement == null) {
+            // No placement for the current orientation: do NOT tap (would mis-fire at a nonexistent
+            // point). P6 will surface a "remap for this orientation" hint here.
+            Log.d(TAG, "Bound press for target=${target.id} has no ${if (landscape) "landscape" else "portrait"} placement; suspended (no tap)")
+            return
+        }
+
+        val metrics = resources.displayMetrics
+        val point = TapDispatchResolver.tapPointPx(
+            placement = placement,
+            screenWidthPx = metrics.widthPixels.toFloat(),
+            screenHeightPx = metrics.heightPixels.toFloat(),
+        )
+
+        dispatchTap(point.xPx, point.yPx)
+
+        // Gate the *visual* flash on the setting (the tap above already fired regardless). Emitting
+        // here rather than in OverlayService keeps the flash renderer a dumb "event in, flash out"
+        // consumer — an event on AppState.tapFlashes always means "enabled AND a tap just fired".
+        if (confirmationFlashEnabledCache) {
+            AppState.emitTapFlash(point.xPx, point.yPx, point.radiusPx)
+        }
+    }
+
+    /**
+     * Builds a single-point synthetic tap [GestureDescription] and dispatches it, posted to the main
+     * thread (see the class doc's "Threading" note). The stroke is a zero-length path ([Path.moveTo]
+     * only) with a [TAP_DURATION_MS]-ms duration — the canonical Android recipe for a synthetic tap
+     * (short enough to register as a tap, not a long-press). The [GestureResultCallback] only logs at
+     * debug, useful for future on-device debugging without spamming the log.
+     */
+    private fun dispatchTap(xPx: Float, yPx: Float) {
+        val path = Path().apply { moveTo(xPx, yPx) }
+        val gesture = GestureDescription.Builder()
+            .addStroke(GestureDescription.StrokeDescription(path, 0L, TAP_DURATION_MS))
+            .build()
+        mainHandler.post {
+            val started = dispatchGesture(gesture, tapResultCallback, null)
+            if (!started) Log.w(TAG, "dispatchGesture returned false (tap not injected) at ($xPx, $yPx)")
+        }
+    }
+
+    private val tapResultCallback = object : AccessibilityService.GestureResultCallback() {
+        override fun onCompleted(gestureDescription: GestureDescription?) {
+            Log.d(TAG, "Tap gesture completed")
+        }
+
+        override fun onCancelled(gestureDescription: GestureDescription?) {
+            Log.d(TAG, "Tap gesture cancelled")
         }
     }
 
@@ -179,9 +354,20 @@ class SliverAccessibilityService : AccessibilityService() {
         super.onDestroy()
         serviceScope?.cancel()
         serviceScope = null
+        // Drop any held-key state so a later reconnect starts clean.
+        keyCaptureResolver.reset()
     }
 
     private companion object {
+        /**
+         * Duration (ms) of the synthetic tap stroke handed to `dispatchGesture` (task P5). 1 ms is
+         * the canonical Android recipe for a *tap* (as opposed to a long-press): a
+         * `StrokeDescription` with a zero-length path and a very short duration registers as a
+         * single tap at the point. Anything well under the ~500 ms long-press timeout works; 1 ms
+         * matches Android's own `GestureDescription` "dispatch a click" documentation example.
+         */
+        const val TAP_DURATION_MS = 1L
+
         /**
          * Class-name substrings (case-insensitive) identifying transient system windows: standard
          * AOSP toasts/dialogs/popups, plus the platform permission-grant UI (relevant since this

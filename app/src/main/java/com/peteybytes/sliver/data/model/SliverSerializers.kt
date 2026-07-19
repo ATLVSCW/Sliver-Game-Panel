@@ -64,3 +64,29 @@ object WatchedAppsSerializer : Serializer<WatchedApps> {
         output.write(Json.encodeToString(WatchedApps.serializer(), t).encodeToByteArray())
     }
 }
+
+/**
+ * DataStore [Serializer] for [ProfilesState] (Mapping / Phase 2, task P1). Same wire-format
+ * rationale as [WatchedAppsSerializer] (kotlinx.serialization JSON, not Proto DataStore codegen /
+ * Room / SQLite).
+ *
+ * [defaultValue] is what DataStore returns on first read when `profiles.json` doesn't exist yet -
+ * a fresh [ProfilesState] with all-default fields already seeds the single empty "Default" profile
+ * as active (see [ProfilesState.DEFAULT_PROFILE]), so, per this task's spec, there is never a
+ * "no active profile" first-run state.
+ */
+object ProfilesStateSerializer : Serializer<ProfilesState> {
+    override val defaultValue: ProfilesState = ProfilesState()
+
+    override suspend fun readFrom(input: InputStream): ProfilesState {
+        return try {
+            Json.decodeFromString(ProfilesState.serializer(), input.readBytes().decodeToString())
+        } catch (e: SerializationException) {
+            throw CorruptionException("Unable to parse ProfilesState JSON", e)
+        }
+    }
+
+    override suspend fun writeTo(t: ProfilesState, output: OutputStream) {
+        output.write(Json.encodeToString(ProfilesState.serializer(), t).encodeToByteArray())
+    }
+}

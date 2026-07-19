@@ -17,11 +17,34 @@
   canRetrieveWindowContent + flagRetrieveInteractiveWindows: enables resolving
   AccessibilityWindowInfo.type for the IME/system-window transient-window filtering heuristic
   documented in SliverAccessibilityService's class doc comment.
+
+  canRequestFilterKeyEvents + flagRequestFilterKeyEvents (task P4 / ADR-0003): arms the
+  controller key-capture filter (SliverAccessibilityService.onKeyEvent). canRequestFilterKeyEvents
+  is the separate boolean capability attribute the system reads on service registration (it backs
+  CAPABILITY_CAN_REQUEST_FILTER_KEY_EVENTS); flagRequestFilterKeyEvents is one value in the
+  android:accessibilityFlags *flag set*, combined with the existing flagRetrieveInteractiveWindows
+  via a pipe ("flagRetrieveInteractiveWindows|flagRequestFilterKeyEvents") — accessibilityFlags is
+  a `flags`-format attribute in this schema, so `|`-combined names are the correct syntax (aapt2
+  validates each name against the platform attr enum at build time, so a typo fails the build
+  rather than silently no-op'ing). The programmatic AccessibilityServiceInfo.flags in
+  onServiceConnected() mirrors this with `FLAG_RETRIEVE_INTERACTIVE_WINDOWS or
+  FLAG_REQUEST_FILTER_KEY_EVENTS`.
+
+  canPerformGestures (task P5): REQUIRED for AccessibilityService.dispatchGesture() to work at all.
+  It is the boolean capability attribute backing CAPABILITY_CAN_PERFORM_GESTURES, which the platform
+  reads on service registration; without it dispatchGesture() returns false (the gesture is silently
+  rejected) rather than tapping. Declared here (there is no runtime AccessibilityServiceInfo.flags
+  equivalent to set in onServiceConnected — capabilities like this and canRequestFilterKeyEvents are
+  XML-declared and system-granted, not code-armed), so P5's bound-press tap dispatch can fire. aapt2
+  validates this attribute name against the platform <accessibility-service> schema at build time,
+  same as the flags above, so a clean assembleDebug confirms the attribute is real/spelled right.
 -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
     android:accessibilityEventTypes="typeWindowStateChanged"
     android:accessibilityFeedbackType="feedbackGeneric"
-    android:accessibilityFlags="flagRetrieveInteractiveWindows"
+    android:accessibilityFlags="flagRetrieveInteractiveWindows|flagRequestFilterKeyEvents"
+    android:canPerformGestures="true"
+    android:canRequestFilterKeyEvents="true"
     android:canRetrieveWindowContent="true"
     android:notificationTimeout="100"
     android:description="@string/accessibility_service_description" />

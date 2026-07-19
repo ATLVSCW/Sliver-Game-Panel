@@ -36,6 +36,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.unit.dp
 import com.peteybytes.sliver.data.model.DockSide
+import com.peteybytes.sliver.data.model.ProfilesState
 import com.peteybytes.sliver.data.model.ShelfTab
 import com.peteybytes.sliver.ui.theme.FrostedSurface
 import com.peteybytes.sliver.ui.theme.Ink
@@ -127,8 +128,33 @@ private const val DEFAULT_TEMP_ALERT_THRESHOLD_C = 45.0f
  * @param manualMode task 16 (AC7): true when this session was started via the QS tile or
  *   notification "Show Sliver" action rather than a normal accessibility-triggered watched-app
  *   entry — see `service.OverlayService`'s "Task 16: manual-show mode" doc section for the full
- *   contract. Threaded straight through to [ShelfMappingPlaceholder], the natural home for a
+ *   contract. Threaded straight through to [ShelfMappingTab], the natural home for a
  *   "mapping is unavailable" explainer since it's literally the Mapping tab's own content.
+ * @param profilesState task P2: live `ProfilesState` (task P1's persistence model), collected by
+ *   the caller the same way [telemetry]/[tempAlertEnabled] are — see [ShelfMappingTab]'s matching
+ *   parameter doc comment. Drives the Mapping tab's profile selector and active-profile targets
+ *   list.
+ * @param mappingEnabled task P2: current `Settings.mappingEnabled`, rendered by the Mapping tab's
+ *   on/off toggle.
+ * @param onMappingEnabledChange task P2: invoked once per Mapping-tab toggle tap; the caller
+ *   persists via `SettingsRepository.updateSettings`.
+ * @param onKeyAdapterClick task P2: invoked on the Mapping tab's "Key adapter" tap — a stub hook
+ *   point for task P3's placement editor, not a working navigation yet (see [ShelfMappingTab]'s
+ *   top doc comment for the full scope-boundary note).
+ * @param onSwitchProfile task P2: invoked with a profile id when the user picks a different
+ *   profile from the Mapping tab's switch dialog; the caller persists via
+ *   `SettingsRepository.setActiveProfile`.
+ * @param onCreateProfile task P2: invoked with an already-validated, trimmed name when the user
+ *   confirms "+ New profile"; the caller persists via `SettingsRepository.addProfile`.
+ * @param onRenameActiveProfile task P2: invoked with an already-validated, trimmed new name when
+ *   the user confirms renaming the active profile; the caller persists via
+ *   `SettingsRepository.renameProfile`.
+ * @param isLandscape task P6 (AC13): the device's current orientation, read once by the caller at
+ *   shelf-open time (see `OverlayService.addShelfWindow`'s matching doc comment for why a read-once
+ *   value — not a live Compose-recomposed one — is the right sourcing here). Threaded straight
+ *   through to [ShelfMappingTab] so its targets list can mark a target "suspended" via
+ *   `service.TapDispatchResolver.placementForOrientation` when it has no placement for this
+ *   orientation, per AC13's "remap for this orientation" hint.
  */
 @Composable
 fun ShelfPanel(
@@ -149,6 +175,14 @@ fun ShelfPanel(
     cacheSizeText: String? = null,
     onClearCacheClick: () -> Unit = {},
     manualMode: Boolean = false,
+    profilesState: ProfilesState = ProfilesState(),
+    mappingEnabled: Boolean = false,
+    onMappingEnabledChange: (Boolean) -> Unit = {},
+    onKeyAdapterClick: () -> Unit = {},
+    onSwitchProfile: (String) -> Unit = {},
+    onCreateProfile: (String) -> Unit = {},
+    onRenameActiveProfile: (String) -> Unit = {},
+    isLandscape: Boolean = false,
 ) {
     val currentOnPushBackDrag = rememberUpdatedState(onPushBackDrag)
     val currentOnPushBackDragEnd = rememberUpdatedState(onPushBackDragEnd)
@@ -226,8 +260,16 @@ fun ShelfPanel(
                                 onClearCacheClick = onClearCacheClick,
                                 modifier = Modifier.fillMaxSize(),
                             )
-                            ShelfTab.MAPPING -> ShelfMappingPlaceholder(
+                            ShelfTab.MAPPING -> ShelfMappingTab(
+                                profilesState = profilesState,
+                                mappingEnabled = mappingEnabled,
+                                onMappingEnabledChange = onMappingEnabledChange,
+                                onKeyAdapterClick = onKeyAdapterClick,
+                                onSwitchProfile = onSwitchProfile,
+                                onCreateProfile = onCreateProfile,
+                                onRenameActiveProfile = onRenameActiveProfile,
                                 manualMode = manualMode,
+                                isLandscape = isLandscape,
                                 modifier = Modifier.fillMaxSize(),
                             )
                         }
@@ -352,44 +394,6 @@ private fun ShelfTabChip(label: String, isSelected: Boolean, onClick: () -> Unit
             style = MonoLabel,
             color = if (isSelected) Color.White else InkFaint,
         )
-    }
-}
-
-/**
- * Mapping tab placeholder (task 10 scope only) — real screen-tap-mapping UI is Phase 2 (tasks
- * P1-P6), explicitly gated behind a spike that hasn't run yet. Deliberately just a text label, not
- * any of the mockup's chips/toggles/target-list content from `drawer-open-mockup.html`.
- *
- * **Task 16 addendum (AC7):** when [manualMode] is true (this session was force-shown via the QS
- * tile or notification action rather than a normal accessibility-triggered watched-app entry), an
- * additional explainer line is shown beneath the Phase-2 placeholder text, explaining specifically
- * *why* mapping can't work right now in this session: mapping's Phase-2 tap-dispatch design
- * (`P4`/`P5`) depends on `SliverAccessibilityService.dispatchGesture`, so a manually-forced sliver
- * session — which by construction may exist precisely *because* accessibility is denied — has no
- * guarantee that dispatch path is even available. This is honest, forward-looking copy: Phase 2
- * mapping isn't built yet regardless of mode (P0-P6 are gated behind the P0 spike, not built in
- * this codebase), so there is no actual mapping-disable *mechanism* to wire here — only truthful
- * copy stating mapping is unavailable in this mode, per this task's own scope boundary.
- */
-@Composable
-private fun ShelfMappingPlaceholder(manualMode: Boolean = false, modifier: Modifier = Modifier) {
-    Box(modifier = modifier.padding(16.dp), contentAlignment = Alignment.TopCenter) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-                text = "Mapping — Phase 2, gated behind the P0 spike",
-                style = MonoCaption,
-                color = InkFaint,
-            )
-            if (manualMode) {
-                Text(
-                    text = "Manual-show mode: Accessibility is off, so mapping is unavailable " +
-                        "here. Enable Accessibility in Sliver's setup screen to unlock mapping " +
-                        "once it ships.",
-                    style = MonoCaption,
-                    color = InkFaint,
-                )
-            }
-        }
     }
 }
 
