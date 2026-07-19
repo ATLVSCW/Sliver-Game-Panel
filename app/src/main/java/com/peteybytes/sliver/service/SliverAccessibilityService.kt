@@ -66,6 +66,19 @@ private const val TAG = "SliverA11y"
  * accessibility-restricted builds may withhold this. In that degraded case we fall back to
  * class-name heuristics alone (case 2 above still applies).
  *
+ * ## Leave grace window (task 19)
+ *
+ * A real (non-transient) window that isn't itself a watched package doesn't immediately tear down
+ * the overlay: [ForegroundTransitionResolver.onWindowStateChanged] returns
+ * [ForegroundTransition.PendingLeftWatched] instead of [ForegroundTransition.LeftWatched] directly,
+ * and [onAccessibilityEvent] defers the teardown by [ForegroundTransition.PendingLeftWatched]'s
+ * grace window (posted via [mainHandler]) before calling
+ * [ForegroundTransitionResolver.resolveGraceExpiry] with a freshly resampled
+ * [getRootInActiveWindow] package — see that method's and the resolver class's doc comments for the
+ * full rationale (real-device review findings: a gesture-nav edge-swipe or a back-navigation
+ * animation can produce a real, momentary, non-watched foreground hop that looks identical to a
+ * genuine app-switch at the moment it's observed).
+ *
  * ## Watched-apps set caching
  *
  * `SettingsRepository.watchedApps` is a `Flow`; reading it fresh via `runBlocking { .first() }` on
@@ -152,6 +165,15 @@ class SliverAccessibilityService : AccessibilityService() {
      */
     private val mainHandler = Handler(Looper.getMainLooper())
 
+    /**
+     * The currently-scheduled leave-grace recheck (task 19), if any — at most one outstanding at a
+     * time. Cancelled/replaced whenever a newer [ForegroundTransition.PendingLeftWatched] or
+     * [ForegroundTransition.EnteredWatched] arrives, so a superseded recheck doesn't needlessly run
+     * (the resolver's token check in [ForegroundTransitionResolver.resolveGraceExpiry] would catch a
+     * stale one too, but cancelling here avoids the pointless wake).
+     */
+    private var pendingLeaveRunnable: Runnable? = null
+
     override fun onServiceConnected() {
         super.onServiceConnected()
         Log.i(TAG, "onServiceConnected")
@@ -214,14 +236,26 @@ class SliverAccessibilityService : AccessibilityService() {
         when (val transition = resolver.onWindowStateChanged(packageName, transient, watchedPackagesCache)) {
             is ForegroundTransition.EnteredWatched -> {
                 Log.i(TAG, "Foreground -> watched app '${transition.packageName}': starting OverlayService")
+                cancelPendingLeaveCheck()
                 AppState.update(transition.packageName)
                 ContextCompat.startForegroundService(this, Intent(this, OverlayService::class.java))
             }
 
             ForegroundTransition.LeftWatched -> {
-                Log.i(TAG, "Foreground left watched app (now '$packageName'): stopping OverlayService")
-                AppState.update(null)
-                stopService(Intent(this, OverlayService::class.java))
+                // Never produced by onWindowStateChanged (task 19) — only resolveGraceExpiry, from
+                // checkPendingLeaveExpiry below. Handled there instead of here.
+            }
+
+            is ForegroundTransition.PendingLeftWatched -> {
+                Log.d(
+                    TAG,
+                    "Foreground possibly left watched app (now '$packageName'); deferring " +
+                        "${transition.graceMillis}ms grace check (token=${transition.token})",
+                )
+                cancelPendingLeaveCheck()
+                val runnable = Runnable { checkPendingLeaveExpiry(transition.token) }
+                pendingLeaveRunnable = runnable
+                mainHandler.postDelayed(runnable, transition.graceMillis)
             }
 
             ForegroundTransition.Ignored -> {
@@ -230,6 +264,43 @@ class SliverAccessibilityService : AccessibilityService() {
                 // etc.); left as a no-op rather than a debug log for the same reason.
             }
         }
+    }
+
+    /**
+     * Runs after a [ForegroundTransition.PendingLeftWatched]'s grace window elapses (task 19).
+     * Resamples the *actual* current foreground package fresh (not whatever arrived via the last
+     * accessibility event — see [ForegroundTransitionResolver.resolveGraceExpiry]'s doc comment for
+     * why that matters) and hands it to the resolver to decide whether the candidate leave is now
+     * confirmed.
+     */
+    private fun checkPendingLeaveExpiry(token: Int) {
+        pendingLeaveRunnable = null
+        val currentForegroundPackage = runCatching { rootInActiveWindow?.packageName?.toString() }.getOrNull()
+
+        when (resolver.resolveGraceExpiry(token, currentForegroundPackage, watchedPackagesCache)) {
+            ForegroundTransition.LeftWatched -> {
+                Log.i(
+                    TAG,
+                    "Grace window elapsed, foreground still not a watched app (now " +
+                        "'$currentForegroundPackage'): stopping OverlayService",
+                )
+                AppState.update(null)
+                stopService(Intent(this, OverlayService::class.java))
+            }
+
+            else -> {
+                // Ignored: either a stale/superseded token, or the resample confirmed we're
+                // still/again in a watched package (self-healed — the overlay was never stopped, so
+                // there's nothing further to do).
+                Log.d(TAG, "Grace window elapsed; no teardown needed (now '$currentForegroundPackage')")
+            }
+        }
+    }
+
+    /** Cancels any outstanding leave-grace recheck (task 19). Safe to call when none is pending. */
+    private fun cancelPendingLeaveCheck() {
+        pendingLeaveRunnable?.let { mainHandler.removeCallbacks(it) }
+        pendingLeaveRunnable = null
     }
 
     /**
@@ -356,6 +427,8 @@ class SliverAccessibilityService : AccessibilityService() {
         serviceScope = null
         // Drop any held-key state so a later reconnect starts clean.
         keyCaptureResolver.reset()
+        // Drop any outstanding leave-grace recheck (task 19) so a later reconnect starts clean too.
+        cancelPendingLeaveCheck()
     }
 
     private companion object {

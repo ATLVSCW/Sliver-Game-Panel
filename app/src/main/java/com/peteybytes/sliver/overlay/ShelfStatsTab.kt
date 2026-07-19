@@ -28,6 +28,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
+import com.peteybytes.sliver.data.model.ShelfSizingMode
+import com.peteybytes.sliver.data.model.SliverStyle
 import com.peteybytes.sliver.ui.theme.Ink
 import com.peteybytes.sliver.ui.theme.InkFaint
 import com.peteybytes.sliver.ui.theme.MetricHero
@@ -86,6 +88,27 @@ import com.peteybytes.sliver.ui.theme.color
  *   gated on either.
  * @param onClearCacheClick invoked on tap; the caller (`OverlayService`) closes the drawer and
  *   launches the `ACTION_APPLICATION_DETAILS_SETTINGS` deep-link for the current foreground app.
+ *
+ * **Display section (task 21):** three more spec-mandated settings — `Settings.sliverStyle`,
+ * `Settings.opacityWhenIdle`, `Settings.shelfSizingMode` — had a working data model and
+ * reader-side rendering (tasks 7/8/10) but no UI control to actually change them (review Finding
+ * 4). This is the only reachable settings surface in the app (same reasoning as the temp-alert row
+ * above and [ShelfMappingTab]'s mapping toggle), so a "Display" section was added here, following
+ * the exact same toggle/[ShelfSwitch]/stepper patterns already established by [TempAlertRow]/
+ * [TempAlertThresholdStepper].
+ *
+ * @param sliverStyle current `Settings.sliverStyle`.
+ * @param onSliverStyleChange invoked on toggle tap with the new style; caller persists via
+ *   `SettingsRepository.updateSettings`.
+ * @param opacityWhenIdle current `Settings.opacityWhenIdle`.
+ * @param onOpacityWhenIdleChange invoked on stepper tap with the new (already-clamped) value.
+ * @param shelfSizingMode current `Settings.shelfSizingMode`.
+ * @param onShelfSizingModeChange invoked on toggle tap with the new mode; the caller (
+ *   `OverlayService.addShelfWindow`) reads this setting once per drawer-open (see that method's
+ *   doc comment), so a change made while the drawer is already open takes effect the *next* time
+ *   it's opened, not mid-session — matching this app's existing "no live window resize" pattern
+ *   for window-level sizing decisions (dock side is the only exception, and that one has its own
+ *   dedicated live-drag mechanism).
  */
 @Composable
 fun ShelfStatsTab(
@@ -97,6 +120,12 @@ fun ShelfStatsTab(
     onTempAlertThresholdChange: (Float) -> Unit = {},
     cacheSizeText: String? = null,
     onClearCacheClick: () -> Unit = {},
+    sliverStyle: SliverStyle = SliverStyle.THIN_LINE,
+    onSliverStyleChange: (SliverStyle) -> Unit = {},
+    opacityWhenIdle: Float = 1.0f,
+    onOpacityWhenIdleChange: (Float) -> Unit = {},
+    shelfSizingMode: ShelfSizingMode = ShelfSizingMode.FULL_HEIGHT,
+    onShelfSizingModeChange: (ShelfSizingMode) -> Unit = {},
 ) {
     Column(
         modifier = modifier
@@ -148,7 +177,133 @@ fun ShelfStatsTab(
             onEnabledChange = onTempAlertEnabledChange,
             onThresholdChange = onTempAlertThresholdChange,
         )
+        DisplaySectionLabel()
+        InfoStyleRow(
+            style = sliverStyle,
+            onStyleChange = onSliverStyleChange,
+        )
+        IdleOpacityRow(
+            opacity = opacityWhenIdle,
+            onOpacityChange = onOpacityWhenIdleChange,
+        )
+        ShelfSizingRow(
+            mode = shelfSizingMode,
+            onModeChange = onShelfSizingModeChange,
+        )
         ClearCacheButton(cacheSizeText = cacheSizeText, onClick = onClearCacheClick)
+    }
+}
+
+/** Small section header separating the Display settings (task 21) from the metrics above. */
+@Composable
+private fun DisplaySectionLabel() {
+    Text(text = "DISPLAY", style = MonoLabel, color = InkFaint)
+}
+
+/**
+ * "Info style" toggle (task 21): switches the collapsed sliver between [SliverStyle.THIN_LINE]
+ * (default, no text) and [SliverStyle.INFO_STYLE] (~24dp wide, shows live temp + FPS digits) — see
+ * `SliverWindowLayout`'s doc comment for why this never requires a window resize (both styles
+ * share the same 24dp hit-zone-driven window width). Checked = [SliverStyle.INFO_STYLE].
+ */
+@Composable
+private fun InfoStyleRow(style: SliverStyle, onStyleChange: (SliverStyle) -> Unit) {
+    ShelfCard {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(text = "Info style", style = MonoLabel, color = Ink)
+                Text(
+                    text = "Show temp + FPS on the collapsed sliver",
+                    style = MonoCaption,
+                    color = InkFaint,
+                )
+            }
+            ShelfSwitch(
+                checked = style == SliverStyle.INFO_STYLE,
+                onCheckedChange = { checked ->
+                    onStyleChange(if (checked) SliverStyle.INFO_STYLE else SliverStyle.THIN_LINE)
+                },
+            )
+        }
+    }
+}
+
+/**
+ * "Idle opacity" stepper (task 21): dims the collapsed sliver to [opacity] once it settles idle
+ * (see `SliverCollapsed`'s "Idle dim-down" doc section for the animation this drives). Step math is
+ * [IdleOpacityMath.nextOpacity] (clamped [IdleOpacityMath.MIN_OPACITY]..[IdleOpacityMath.MAX_OPACITY]),
+ * same pure-math-drives-a-stepper pattern as [TempAlertThresholdStepper]/[TempAlertMath].
+ */
+@Composable
+private fun IdleOpacityRow(opacity: Float, onOpacityChange: (Float) -> Unit) {
+    ShelfCard {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column {
+                Text(text = "Idle opacity", style = MonoLabel, color = Ink)
+                Text(
+                    text = "Dim to ${(opacity * 100).toInt()}% once idle",
+                    style = MonoCaption,
+                    color = InkFaint,
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                StepperButton(
+                    symbol = "−",
+                    onClick = { onOpacityChange(IdleOpacityMath.nextOpacity(opacity, deltaSteps = -1)) },
+                )
+                Text(
+                    text = "${(opacity * 100).toInt()}%",
+                    style = MetricValue,
+                    color = Ink,
+                    modifier = Modifier.weight(1f),
+                )
+                StepperButton(
+                    symbol = "+",
+                    onClick = { onOpacityChange(IdleOpacityMath.nextOpacity(opacity, deltaSteps = 1)) },
+                )
+            }
+        }
+    }
+}
+
+/**
+ * "Full-height shelf" toggle (task 21): switches the open drawer/shelf window between
+ * [ShelfSizingMode.FULL_HEIGHT] (default, spans the full screen height) and
+ * [ShelfSizingMode.CONTENT_HEIGHT] (sized to its content). Checked = [ShelfSizingMode.FULL_HEIGHT].
+ * Per this row's own `onShelfSizingModeChange` doc comment (on [ShelfStatsTab]), the change is
+ * picked up on the *next* drawer open, not applied to the currently-open window live.
+ */
+@Composable
+private fun ShelfSizingRow(mode: ShelfSizingMode, onModeChange: (ShelfSizingMode) -> Unit) {
+    ShelfCard {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(text = "Full-height shelf", style = MonoLabel, color = Ink)
+                Text(
+                    text = "Off sizes the drawer to its content · applies next open",
+                    style = MonoCaption,
+                    color = InkFaint,
+                )
+            }
+            ShelfSwitch(
+                checked = mode == ShelfSizingMode.FULL_HEIGHT,
+                onCheckedChange = { checked ->
+                    onModeChange(if (checked) ShelfSizingMode.FULL_HEIGHT else ShelfSizingMode.CONTENT_HEIGHT)
+                },
+            )
+        }
     }
 }
 
