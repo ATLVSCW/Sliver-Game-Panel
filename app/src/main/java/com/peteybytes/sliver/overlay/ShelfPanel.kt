@@ -112,7 +112,8 @@ private const val DEFAULT_TEMP_ALERT_THRESHOLD_C = 45.0f
  *   its own collected `TelemetrySampler.snapshots`/`FpsEstimator.fpsEstimate` state, so this
  *   composable itself does no `StateFlow` collection; it only re-renders when the caller's already-
  *   collected Compose state changes and passes a new value down, matching this project's existing
- *   `collectAsState`-at-the-call-site pattern (e.g. `MainActivity`'s `watchedApps`).
+ *   `collectAsState`-at-the-call-site pattern (e.g. this same [service.OverlayService]'s
+ *   `TelemetrySampler.snapshots`).
  * @param tempAlertEnabled current `Settings.tempAlertEnabled`, live-collected by the caller (task
  *   14) — rendered by the Stats tab's "Temp alert" toggle row.
  * @param tempAlertThresholdCelsius current `Settings.tempAlertThresholdCelsius`, same live-collected

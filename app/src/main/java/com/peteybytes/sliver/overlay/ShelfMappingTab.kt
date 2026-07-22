@@ -228,9 +228,8 @@ private fun KeyAdapterButton(onClick: () -> Unit) {
 /**
  * In-drawer profile selector: active profile name (tap to open [SwitchProfileDialog]) plus
  * "Rename" and "+ New profile" text actions. Per this task's brief, a small drawer panel calls for
- * a simple list/menu rather than a full picker screen — modeled on `WatchedAppsScreen`'s
- * `InstalledAppPickerDialog` (an [AlertDialog] with a scrollable list), not a separate navigation
- * destination.
+ * a simple list/menu rather than a full picker screen — an [AlertDialog] with a scrollable list
+ * (see [SwitchProfileDialog] below), not a separate navigation destination.
  */
 @Composable
 private fun ProfileSelectorCard(
@@ -354,8 +353,7 @@ private fun TargetRow(target: Target, isLandscape: Boolean) {
 /**
  * Switch-profile dialog: a plain scrollable list of every profile (the active one marked, tapping
  * a *different* one switches and dismisses immediately — see [ShelfMappingTab]'s [onSwitchProfile]
- * doc comment for the AC11 "instant swap" contract). Modeled directly on `WatchedAppsScreen`'s
- * `InstalledAppPickerDialog`.
+ * doc comment for the AC11 "instant swap" contract).
  */
 @Composable
 private fun SwitchProfileDialog(

@@ -2,17 +2,6 @@
 <resources>
     <string name="app_name">Sliver</string>
 
-    <!-- Watched-apps config screen (task 4) -->
-    <string name="watched_apps_title">Watched Apps</string>
-    <string name="watched_apps_subtitle">Sliver shows only while one of these is in the foreground.</string>
-    <string name="watched_apps_section_seeded">Common emulators</string>
-    <string name="watched_apps_section_added">Added by you</string>
-    <string name="watched_apps_not_installed">Not installed — %1$s</string>
-    <string name="watched_apps_add_button">+ Add app</string>
-    <string name="watched_apps_picker_title">Add an installed app</string>
-    <string name="watched_apps_picker_close">Close</string>
-    <string name="watched_apps_already_added">Added</string>
-
     <!-- Onboarding / permissions walkthrough screen (task 5) -->
     <string name="onboarding_title">Setup</string>
     <string name="onboarding_subtitle">Sliver needs a couple of permissions to work. Usage Access is optional.</string>
@@ -42,7 +31,6 @@
     <string name="onboarding_cache_cleared_toast">Sliver\'s cache cleared</string>
 
     <string name="onboarding_tab_setup">Setup</string>
-    <string name="onboarding_tab_watched_apps">Watched Apps</string>
 
     <!-- Accessibility service system-settings description (task 6) -->
     <string name="accessibility_service_description">Sliver uses this service only to detect which app is in the foreground, so its overlay can show automatically over watched emulators and hide otherwise. No other data is read, recorded, or transmitted — Sliver is fully offline.</string>
