@@ -45,21 +45,6 @@
     -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
-    <!--
-      Package-visibility filtering (API 30+): without this, PackageManager.getInstalledApplications
-      only returns Sliver itself. We deliberately do NOT request the QUERY_ALL_PACKAGES permission
-      (a Play Store policy red flag for an app that has no real need to see every package, e.g.
-      other apps' internal libraries/services). Instead we declare the standard, non-invasive
-      <queries> intent filter for "apps with a launcher icon" — exactly the set a watched-apps
-      picker needs (users only ever want to watch something they can actually launch and play).
-    -->
-    <queries>
-        <intent>
-            <action android:name="android.intent.action.MAIN" />
-            <category android:name="android.intent.category.LAUNCHER" />
-        </intent>
-    </queries>
-
     <application
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"

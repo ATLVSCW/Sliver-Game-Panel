@@ -1200,11 +1200,9 @@ class OverlayService : Service() {
             setContent {
                 SliverTheme {
                     // Task 13: collect both live telemetry StateFlows here, at the top of the
-                    // shelf's Compose tree — the same `collectAsState`-at-the-call-site pattern
-                    // already used elsewhere in this codebase (e.g. MainActivity's
-                    // `watchedApps.collectAsState`) — and combine them into one ShelfTelemetry
-                    // snapshot so ShelfPanel/ShelfTelemetryRail/ShelfStatsTab stay plain
-                    // "data in, UI out" composables with no Flow-collection of their own.
+                    // shelf's Compose tree, and combine them into one ShelfTelemetry snapshot so
+                    // ShelfPanel/ShelfTelemetryRail/ShelfStatsTab stay plain "data in, UI out"
+                    // composables with no Flow-collection of their own.
                     val snapshot by telemetrySampler.snapshots.collectAsState()
                     val fps by fpsEstimator.fpsEstimate.collectAsState()
                     // Task 14: live settings (not the once-read `settings` above), same reasoning

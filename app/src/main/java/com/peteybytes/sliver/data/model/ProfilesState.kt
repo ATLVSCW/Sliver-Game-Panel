@@ -75,8 +75,8 @@ data class Profile(
  * of which one is active or whether mapping is toggled on/off (the toggle itself is a separate
  * `Settings` field added by task P2, not stored here).
  *
- * There is no sensible non-empty default profile content (unlike [WatchedApps]'s seeded emulator
- * package list), so [DEFAULT_PROFILE_ID]/the single seeded "Default" profile below exist purely so
+ * There is no sensible non-empty default profile content, so [DEFAULT_PROFILE_ID]/the single
+ * seeded "Default" profile below exist purely so
  * [ProfilesState] is never in a nonsensical "no active profile" state on first run - see
  * [ProfilesStateSerializer.defaultValue] in `SliverSerializers.kt`.
  */
