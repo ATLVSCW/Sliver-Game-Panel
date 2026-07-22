@@ -35,6 +35,7 @@ import com.peteybytes.sliver.data.model.ProfilesState
 import com.peteybytes.sliver.data.model.Target
 import com.peteybytes.sliver.service.TapDispatchResolver
 import com.peteybytes.sliver.ui.theme.Amber
+import com.peteybytes.sliver.ui.theme.DrawerDivider
 import com.peteybytes.sliver.ui.theme.Ink
 import com.peteybytes.sliver.ui.theme.InkFaint
 import com.peteybytes.sliver.ui.theme.MonoCaption
@@ -307,7 +308,7 @@ private fun TargetsListCard(targets: List<Target>, isLandscape: Boolean) {
                                 .fillMaxWidth()
                                 .padding(vertical = 1.dp)
                                 .height(1.dp)
-                                .background(Seam.copy(alpha = 0.5f)),
+                                .background(DrawerDivider.copy(alpha = 0.5f)),
                         )
                     }
                     TargetRow(target = target, isLandscape = isLandscape)

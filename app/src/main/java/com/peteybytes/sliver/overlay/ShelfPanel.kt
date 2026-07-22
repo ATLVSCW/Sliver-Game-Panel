@@ -40,12 +40,13 @@ import com.peteybytes.sliver.data.model.ProfilesState
 import com.peteybytes.sliver.data.model.ShelfSizingMode
 import com.peteybytes.sliver.data.model.ShelfTab
 import com.peteybytes.sliver.data.model.SliverStyle
+import com.peteybytes.sliver.ui.theme.DrawerDivider
+import com.peteybytes.sliver.ui.theme.DrawerPanel
 import com.peteybytes.sliver.ui.theme.FrostedSurface
 import com.peteybytes.sliver.ui.theme.Ink
 import com.peteybytes.sliver.ui.theme.InkFaint
 import com.peteybytes.sliver.ui.theme.MonoCaption
 import com.peteybytes.sliver.ui.theme.MonoLabel
-import com.peteybytes.sliver.ui.theme.Seam
 import com.peteybytes.sliver.ui.theme.SansHeading
 import com.peteybytes.sliver.ui.theme.Spectral
 import com.peteybytes.sliver.ui.theme.SpectralSoft
@@ -211,6 +212,14 @@ fun ShelfPanel(
                     onTap = { currentOnTapOnPanel.value() },
                 )
             },
+        // Explicit DrawerPanel fill on both gradient stops (rather than the default
+        // SilverHi/Silver two-stop gradient) so the rail and main column render as one flat
+        // #A6A9BA shade with no visible seam between them, per the toggle-revamp spec's
+        // "Open-drawer greys". Opaque (no alpha) so it matches exactly, without any
+        // alpha-compositing drift, the rail's own DrawerPanel overlay painted on top of it (see
+        // ShelfTelemetryRail.kt).
+        fillTopLeft = DrawerPanel,
+        fillBottomRight = DrawerPanel,
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             // Game-facing hairline seam, matching the mockup's `.drawer::before` spectral divider.
@@ -301,7 +310,7 @@ private fun RailSeparator() {
         modifier = Modifier
             .fillMaxHeight()
             .width(1.dp)
-            .background(Seam),
+            .background(DrawerDivider),
     )
 }
 
@@ -339,7 +348,7 @@ private fun ShelfHeader(emulatorLabel: String, modifier: Modifier = Modifier) {
                 .fillMaxWidth()
                 .padding(horizontal = 13.dp)
                 .height(1.dp)
-                .background(Seam.copy(alpha = 0.7f)),
+                .background(DrawerDivider.copy(alpha = 0.7f)),
         )
     }
 }
@@ -357,7 +366,7 @@ private fun ShelfTabBar(selected: ShelfTab, onSelect: (ShelfTab) -> Unit, modifi
             .padding(horizontal = 13.dp)
             .padding(top = 11.dp)
             .clip(RoundedCornerShape(10.dp))
-            .background(Seam.copy(alpha = 0.28f))
+            .background(DrawerDivider.copy(alpha = 0.28f))
             .padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {

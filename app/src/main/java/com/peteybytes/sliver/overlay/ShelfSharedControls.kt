@@ -23,7 +23,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
-import com.peteybytes.sliver.ui.theme.Seam
+import com.peteybytes.sliver.ui.theme.DrawerCard
+import com.peteybytes.sliver.ui.theme.DrawerDivider
 import com.peteybytes.sliver.ui.theme.Spectral
 import com.peteybytes.sliver.ui.theme.VioletRich
 
@@ -31,7 +32,9 @@ import com.peteybytes.sliver.ui.theme.VioletRich
  * A small on/off switch matching `drawer-stats-mockup.html`'s `.switch` (38x21dp pill, violet-rich
  * -> spectral gradient thumb-track when on, silver/seam when off, white thumb). No Material 3
  * `Switch` is used (per this project's "no Material 3 default colors" rule, task 2) — this is a
- * minimal hand-built equivalent using only existing theme tokens ([VioletRich]/[Spectral]/[Seam]).
+ * minimal hand-built equivalent using only existing theme tokens ([VioletRich]/[Spectral]/
+ * [DrawerDivider] — task 9's drawer-scoped repoint of what was originally the shared `Seam` token
+ * here).
  *
  * Originally task 14's private `TempAlertSwitch` (in `ShelfStatsTab.kt`), extracted here by task
  * P2 so the Mapping tab's on/off toggle reuses the exact same switch styling rather than a second,
@@ -42,7 +45,7 @@ fun ShelfSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
     val trackModifier = if (checked) {
         Modifier.background(Brush.linearGradient(colors = listOf(VioletRich, Spectral)))
     } else {
-        Modifier.background(Seam.copy(alpha = 0.5f))
+        Modifier.background(DrawerDivider.copy(alpha = 0.5f))
     }
     Box(
         modifier = Modifier
@@ -82,8 +85,10 @@ fun ShelfCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .background(Color.White.copy(alpha = 0.5f))
-            .border(width = 1.dp, color = Seam, shape = RoundedCornerShape(12.dp))
+            // Opaque DrawerCard (rather than a translucent white overlay) so this card renders
+            // as the exact #C4C6D2 spec'd for the open drawer's inner cards/bubbles.
+            .background(DrawerCard)
+            .border(width = 1.dp, color = DrawerDivider, shape = RoundedCornerShape(12.dp))
             .padding(horizontal = 11.dp, vertical = 9.dp),
     ) {
         content()
