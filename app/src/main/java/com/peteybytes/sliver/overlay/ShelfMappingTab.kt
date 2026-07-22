@@ -15,12 +15,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -228,7 +226,7 @@ private fun KeyAdapterButton(onClick: () -> Unit) {
 /**
  * In-drawer profile selector: active profile name (tap to open [SwitchProfileDialog]) plus
  * "Rename" and "+ New profile" text actions. Per this task's brief, a small drawer panel calls for
- * a simple list/menu rather than a full picker screen — an [AlertDialog] with a scrollable list
+ * a simple list/menu rather than a full picker screen — a [ShelfModal] with a scrollable list
  * (see [SwitchProfileDialog] below), not a separate navigation destination.
  */
 @Composable
@@ -354,6 +352,11 @@ private fun TargetRow(target: Target, isLandscape: Boolean) {
  * Switch-profile dialog: a plain scrollable list of every profile (the active one marked, tapping
  * a *different* one switches and dismisses immediately — see [ShelfMappingTab]'s [onSwitchProfile]
  * doc comment for the AC11 "instant swap" contract).
+ *
+ * Hosted via [ShelfModal] (ADR-0004), not `androidx.compose.material3.AlertDialog`, which crashes
+ * the instant it shows from the `Service`-hosted overlay window. The behavior is unchanged: the
+ * same scrollable profile list, the same active marker, the same instant tap-to-switch, and the
+ * same tap-outside/Close to dismiss (previously `AlertDialog`'s outside-tap + Close button).
  */
 @Composable
 private fun SwitchProfileDialog(
@@ -362,10 +365,9 @@ private fun SwitchProfileDialog(
     onDismiss: () -> Unit,
     onPick: (String) -> Unit,
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(text = "Switch profile", style = SansBody, color = Ink) },
-        text = {
+    ShelfModal(onDismiss = onDismiss) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(text = "Switch profile", style = SansBody, color = Ink)
             LazyColumn(
                 modifier = Modifier.height(240.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -387,13 +389,14 @@ private fun SwitchProfileDialog(
                     }
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(text = "Close", color = Ink)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                TextActionLabel(text = "Close", onClick = onDismiss)
             }
-        },
-    )
+        }
+    }
 }
 
 /**
@@ -418,42 +421,47 @@ private fun NamePromptDialog(
     var text by remember { mutableStateOf(initialName) }
     val isValid = ProfileNaming.isValidNewName(existingProfiles, text)
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(text = title, style = SansBody, color = Ink) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                OutlinedTextField(
-                    value = text,
-                    onValueChange = { text = it },
-                    singleLine = true,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = Ink,
-                        unfocusedTextColor = Ink,
-                        focusedBorderColor = Spectral,
-                        unfocusedBorderColor = Seam,
-                    ),
+    // Hosted via ShelfModal (ADR-0004), not AlertDialog. Behavior preserved exactly: the same
+    // prefilled single-line field, the same live [ProfileNaming.isValidNewName] validation, the
+    // same disabled confirm (the confirm label is dimmed and inert while invalid) and the same
+    // inline error line while the current input is non-empty but invalid.
+    ShelfModal(onDismiss = onDismiss) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(text = title, style = SansBody, color = Ink)
+            OutlinedTextField(
+                value = text,
+                onValueChange = { text = it },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = Ink,
+                    unfocusedTextColor = Ink,
+                    focusedBorderColor = Spectral,
+                    unfocusedBorderColor = Seam,
+                ),
+            )
+            if (!isValid && text.isNotEmpty()) {
+                Text(
+                    text = "Enter a name that isn't blank or already in use.",
+                    style = SansSmall,
+                    color = InkFaint,
                 )
-                if (!isValid && text.isNotEmpty()) {
-                    Text(
-                        text = "Enter a name that isn't blank or already in use.",
-                        style = SansSmall,
-                        color = InkFaint,
-                    )
-                }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = { onConfirm(text) }, enabled = isValid) {
-                Text(text = confirmLabel, color = if (isValid) Spectral else InkFaint)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(18.dp, Alignment.End),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TextActionLabel(text = "Cancel", onClick = onDismiss)
+                Text(
+                    text = confirmLabel,
+                    style = SansSmall,
+                    color = if (isValid) Spectral else InkFaint,
+                    modifier = Modifier.shelfTappable(enabled = isValid) { onConfirm(text) },
+                )
             }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(text = "Cancel", color = Ink)
-            }
-        },
-    )
+        }
+    }
 }
 
 /**

@@ -6,11 +6,13 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -85,5 +87,73 @@ fun ShelfCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
             .padding(horizontal = 11.dp, vertical = 9.dp),
     ) {
         content()
+    }
+}
+
+/**
+ * Dim scrim behind a [ShelfModal]'s panel — the same value `PlacementEditor.kt` uses for its
+ * fullscreen editor scrim, reused here so overlay-hosted modals dim their backdrop identically.
+ */
+private val ShelfModalScrimColor = Color(0x6B0A0516)
+
+/**
+ * The reusable in-tree modal for **overlay-hosted** content (ADR-0004): a full-size dim scrim
+ * ([Box.fillMaxSize] over [ShelfModalScrimColor]) with a centered [ShelfCard]-styled panel,
+ * rendered as ordinary composable content inside the *already-added* shelf/drawer window — gated by
+ * a `remember { mutableStateOf(false) }` boolean by the caller, exactly like the dialog booleans it
+ * replaces.
+ *
+ * This deliberately does **not** use `androidx.compose.material3.Dialog`/`AlertDialog`/`Popup`: each
+ * of those builds its own platform window requiring a valid **Activity** window token, which the
+ * `Service`-hosted overlay has none of, so any of them throws `WindowManager$BadTokenException` the
+ * instant it shows (see ADR-0004 for the full root cause). It follows `PlacementEditor.kt`'s
+ * existing precedent instead — a `fillMaxSize` `Box` scrim plus plain Compose content, no platform
+ * `Dialog`.
+ *
+ * Behavior: a tap anywhere on the scrim *outside* the panel invokes [onDismiss] (matching
+ * `PlacementEditor`'s scrim-tap-to-cancel); taps that land on the panel are consumed by
+ * [consumeTaps] so interacting with the panel never dismisses the modal. Back-button dismiss and
+ * IME/focus handling that `AlertDialog` provided "for free" are intentionally not reproduced here
+ * (see ADR-0004's consequences) — the callers being converted never relied on them beyond
+ * tap-outside-to-dismiss.
+ *
+ * @param onDismiss invoked on a scrim tap outside the panel.
+ * @param content the panel body, rendered inside a [ShelfCard].
+ */
+@Composable
+fun ShelfModal(onDismiss: () -> Unit, content: @Composable () -> Unit) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(ShelfModalScrimColor)
+            .pointerInput(onDismiss) {
+                awaitEachGesture {
+                    awaitFirstDown()
+                    val up = waitForUpOrCancellation()
+                    if (up != null) onDismiss()
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .padding(horizontal = 20.dp)
+                .widthIn(max = 320.dp)
+                .consumeTaps(),
+        ) {
+            ShelfCard { content() }
+        }
+    }
+}
+
+/**
+ * Swallows taps that land on the modal panel so they never reach the scrim's dismiss gesture below.
+ * Only an *unconsumed* down reaches here — a down already consumed by an inner control (a button, a
+ * text field) is left alone, so those keep working; a down on the panel's own empty space is
+ * consumed here, blocking the scrim from treating it as a tap-outside dismiss.
+ */
+private fun Modifier.consumeTaps(): Modifier = this.pointerInput(Unit) {
+    awaitEachGesture {
+        awaitFirstDown().also { it.consume() }
     }
 }
