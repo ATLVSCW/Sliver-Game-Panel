@@ -29,6 +29,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import com.peteybytes.sliver.data.model.ShelfSizingMode
 import com.peteybytes.sliver.data.model.SliverStyle
+import com.peteybytes.sliver.ui.theme.DrawerDivider
 import com.peteybytes.sliver.ui.theme.Ink
 import com.peteybytes.sliver.ui.theme.InkFaint
 import com.peteybytes.sliver.ui.theme.MetricHero
@@ -316,7 +317,7 @@ private fun StatBarRow(
                     .fillMaxWidth()
                     .height(5.dp)
                     .clip(RoundedCornerShape(3.dp))
-                    .background(Seam.copy(alpha = 0.45f)),
+                    .background(DrawerDivider.copy(alpha = 0.45f)),
             ) {
                 Box(
                     modifier = Modifier

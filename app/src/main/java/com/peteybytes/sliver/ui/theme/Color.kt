@@ -26,6 +26,25 @@ val SilverLo = Color(0xFFC7C4CC)
 /** `--seam: #b3afba` — hairline divider / border grey used throughout (rail dividers, card borders). */
 val Seam = Color(0xFFB3AFBA)
 
+// ---- Drawer-only greys (open shelf/drawer palette, task 9 of the toggle-revamp spec) ----
+//
+// These are additive, NOT repointed versions of the Silver tones above: `Silver`/`SilverHi`/
+// `SilverLo`/`Seam` stay exactly as defined above and remain in use, unchanged, by
+// `PlacementEditor.kt`/`MainActivity.kt`/`OnboardingScreen.kt` and the collapsed sliver. Only the
+// open drawer's rail/main-column/cards/dividers (`overlay/ShelfPanel.kt`,
+// `overlay/ShelfTelemetryRail.kt`, `overlay/ShelfSharedControls.kt`, `overlay/ShelfStatsTab.kt`,
+// `overlay/ShelfMappingTab.kt`) are repointed to these. See CONTEXT.md's "Open-drawer greys".
+
+/** Drawer panel fill — the telemetry rail and main column render this as one flat shade. */
+val DrawerPanel = Color(0xFFA6A9BA)
+
+/** Inner card/bubble fill (stat cards, mapping on/off toggle, Key adapter button, target rows) —
+ * kept lighter than [DrawerPanel] so they still read as raised. */
+val DrawerCard = Color(0xFFC4C6D2)
+
+/** Divider seam / card border grey for the open drawer. */
+val DrawerDivider = Color(0xFF8E90A2)
+
 // ---- Ink (deep indigo-violet text, at rest) ----
 
 /** `--ink: #210452` — primary ink color for headings, values, at-rest text. */

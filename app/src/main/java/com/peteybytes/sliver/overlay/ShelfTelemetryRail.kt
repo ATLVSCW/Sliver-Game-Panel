@@ -19,6 +19,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.peteybytes.sliver.ui.theme.DrawerDivider
+import com.peteybytes.sliver.ui.theme.DrawerPanel
 import com.peteybytes.sliver.ui.theme.Ink
 import com.peteybytes.sliver.ui.theme.InkFaint
 import com.peteybytes.sliver.ui.theme.MetricBand
@@ -26,7 +28,6 @@ import com.peteybytes.sliver.ui.theme.MetricValueCompact
 import com.peteybytes.sliver.ui.theme.metricBandFor
 import com.peteybytes.sliver.ui.theme.MonoCaption
 import com.peteybytes.sliver.ui.theme.MonoLabel
-import com.peteybytes.sliver.ui.theme.Seam
 import com.peteybytes.sliver.ui.theme.SilverHi
 import com.peteybytes.sliver.ui.theme.color
 import com.peteybytes.sliver.telemetry.TelemetrySnapshot
@@ -167,7 +168,10 @@ fun ShelfTelemetryRail(telemetry: ShelfTelemetry, modifier: Modifier = Modifier)
         modifier = modifier
             .width(RAIL_WIDTH_DP)
             .fillMaxHeight()
-            .background(Color.White.copy(alpha = 0.42f))
+            // Opaque DrawerPanel, matching ShelfPanel.kt's FrostedSurface fill exactly, so the
+            // rail renders as the same flat #A6A9BA shade as the main column with no visible
+            // seam (see that call site's doc comment).
+            .background(DrawerPanel)
             .padding(horizontal = 6.dp, vertical = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(11.dp),
@@ -226,7 +230,7 @@ private fun RailDivider() {
         modifier = Modifier
             .width(34.dp)
             .height(1.dp)
-            .background(Seam.copy(alpha = 0.7f)),
+            .background(DrawerDivider.copy(alpha = 0.7f)),
     )
 }
 
@@ -256,7 +260,7 @@ private fun MicroBar(fraction: Float, color: Color) {
             .width(40.dp)
             .height(3.dp)
             .clip(RoundedCornerShape(2.dp))
-            .background(Seam.copy(alpha = 0.5f)),
+            .background(DrawerDivider.copy(alpha = 0.5f)),
     ) {
         Box(
             modifier = Modifier
