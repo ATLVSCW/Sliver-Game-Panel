@@ -9,37 +9,31 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * In-process bridge between [com.peteybytes.sliver.service.SliverAccessibilityService] (the sole
- * writer) and [com.peteybytes.sliver.service.OverlayService] (a reader, starting in task 7) for
- * "which watched app is currently in the foreground".
+ * In-process bridge between [com.peteybytes.sliver.service.SliverAccessibilityService] and
+ * [com.peteybytes.sliver.service.OverlayService] for two unrelated signals — [isPlacementEditorOpen]
+ * and [tapFlashes]. (A third signal, `currentForegroundPackage`, used to bridge the accessibility
+ * service's now-removed foreground-package detection to `OverlayService`'s start/stop and
+ * notification text; toggle-revamp task 2 deleted that job entirely — see
+ * `specs/sliver-toggle-revamp/plan.md`'s Reconciliation section — so this object now holds only the
+ * two signals below.)
  *
  * Both services run in the same app process (see `specs/sliver/plan.md`'s "Inter-component
- * coupling" note), so a plain in-process singleton `StateFlow` is sufficient — no IPC/broadcasts
- * needed. Kept as a bare `object` rather than a Hilt/DI-injected singleton since this project has
- * no DI framework and only two consumers.
+ * coupling" note), so a plain in-process singleton `StateFlow`/`SharedFlow` is sufficient — no
+ * IPC/broadcasts needed. Kept as a bare `object` rather than a Hilt/DI-injected singleton since this
+ * project has no DI framework and only two consumers.
  *
- * Semantics: [currentForegroundPackage] holds the package name of the current foreground
- * **watched** app, or `null` when no watched app is foreground (i.e. the overlay should be
- * hidden/stopped). It is intentionally *not* "whatever package is foreground" — the accessibility
- * service only ever writes a non-null value when transitioning into a watched app, and writes
- * `null` on any transition away from a watched app (Home, an unwatched app, or a transient window
- * that got ignored). This keeps the contract simple for `OverlayService`: non-null means "show,
- * and this is the emulator name to display"; null means "hide/stop".
+ * ## [isPlacementEditorOpen] (task P4)
  *
- * ## Second signal: [isPlacementEditorOpen] (task P4, opposite writer/reader direction)
+ * [isPlacementEditorOpen] flows from `OverlayService` (which owns the P3 placement-editor window,
+ * the writer) to `SliverAccessibilityService`'s `onKeyEvent` filter (P4, the reader). It exists to
+ * keep the always-on gameplay key filter from fighting the editor's own focusable-window key
+ * capture: because the accessibility InputFilter runs upstream of *all* window dispatch, `onKeyEvent`
+ * still fires even while the focusable editor window has focus, so without this signal the filter
+ * could consume (or double-handle) a key the editor's add-button prompt is trying to read. While
+ * this is `true`, P4's filter passes every key through untouched — editing and playing are mutually
+ * exclusive states.
  *
- * [isPlacementEditorOpen] rides the same in-process bridge but flows the *other* way:
- * `OverlayService` (which owns the P3 placement-editor window) is the writer, and
- * `SliverAccessibilityService`'s `onKeyEvent` filter (P4) is the reader. It exists to keep the
- * always-on gameplay key filter from fighting the editor's own focusable-window key capture:
- * because the accessibility InputFilter runs upstream of *all* window dispatch, `onKeyEvent` still
- * fires even while the focusable editor window has focus, so without this signal the filter could
- * consume (or double-handle) a key the editor's add-button prompt is trying to read. While this is
- * `true`, P4's filter passes every key through untouched — editing and playing are mutually
- * exclusive states. Kept on `AppState` (rather than a new singleton) because it is the same kind of
- * thing: a single in-process boolean bridging the same two same-process services with no IPC.
- *
- * ## Third signal: [tapFlashes] (task P5, a discrete event stream — NOT a StateFlow)
+ * ## [tapFlashes] (task P5, a discrete event stream — NOT a StateFlow)
  *
  * [tapFlashes] carries "a bound controller press just dispatched a tap at this screen point — flash
  * it" from `SliverAccessibilityService` (writer, on the completing bound press) to `OverlayService`
@@ -61,9 +55,6 @@ import kotlinx.coroutines.flow.asStateFlow
  * enabled AND a tap just fired" — `OverlayService` renders every event unconditionally.
  */
 object AppState {
-    private val _currentForegroundPackage = MutableStateFlow<String?>(null)
-    val currentForegroundPackage: StateFlow<String?> = _currentForegroundPackage.asStateFlow()
-
     private val _isPlacementEditorOpen = MutableStateFlow(false)
     val isPlacementEditorOpen: StateFlow<Boolean> = _isPlacementEditorOpen.asStateFlow()
 
@@ -73,15 +64,6 @@ object AppState {
         onBufferOverflow = BufferOverflow.DROP_OLDEST,
     )
     val tapFlashes: SharedFlow<TapFlashEvent> = _tapFlashes.asSharedFlow()
-
-    /**
-     * Called by [com.peteybytes.sliver.service.SliverAccessibilityService] on a real foreground
-     * transition. [pkg] is the newly foreground watched package's name, or `null` when leaving all
-     * watched apps.
-     */
-    fun update(pkg: String?) {
-        _currentForegroundPackage.value = pkg
-    }
 
     /**
      * Called by [com.peteybytes.sliver.service.SliverAccessibilityService] right after it dispatches

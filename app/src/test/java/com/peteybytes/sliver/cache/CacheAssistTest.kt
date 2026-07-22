@@ -8,7 +8,7 @@ import org.junit.Test
  * [CacheAssist.queryCacheBytes] construct real `android.content.Intent`/`android.net.Uri`/
  * `android.app.usage.StorageStatsManager` instances and are not exercised here; see
  * `CacheAssist`'s own class doc comment for why (no Robolectric/instrumentation dependency in this
- * project, same precedent as `PermissionState.kt`'s intents and `OverlayService.resolveEmulatorLabel`).
+ * project, same precedent as `PermissionState.kt`'s intents).
  */
 class CacheAssistTest {
 

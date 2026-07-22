@@ -33,9 +33,8 @@ import com.peteybytes.sliver.ui.config.isUsageAccessGranted
  * `Intent`/calling a real `StorageStatsManager` method inside a plain JVM test isn't possible
  * without adding a new test framework. This matches this codebase's own established precedent
  * (`ui/config/PermissionState.kt`'s onboarding `Intent(Settings.ACTION_..., Uri.parse(...))`
- * construction, task 5, and `OverlayService.resolveEmulatorLabel`'s `PackageManager` call, task 10
- * — both framework-bound and verified only by code inspection, not unit tests) — "don't force a
- * test around genuine framework glue." [appInfoIntent] delegates its URI-string construction to
+ * construction, task 5 — framework-bound and verified only by code inspection, not unit tests) —
+ * "don't force a test around genuine framework glue." [appInfoIntent] delegates its URI-string construction to
  * [packageUriString] specifically so the one genuinely error-prone, pure piece of the intent
  * ("package:" + pkg, not e.g. "pkg:" or a bare package name) is still covered by a real test.
  */
