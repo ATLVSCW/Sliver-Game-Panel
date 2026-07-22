@@ -21,12 +21,17 @@
 
     <!--
       Task 16 (AC7): required on API 33+ (targetSdk 36) for any notification to actually post,
-      including the pre-existing OverlayService FGS notification (task 7) and the new
-      ManualShowNotifier "show Sliver manually" notification. Declaring it here is necessary but
+      including the OverlayService FGS notification (task 7). Declaring it here is necessary but
       not sufficient — it must also be runtime-granted by the user on API 33+; this task does not
       build a runtime-request flow (out of scope, see task 16's note), so on a fresh API 33+
-      install neither notification will display until the user separately grants it via system
+      install the notification will not display until the user separately grants it via system
       Settings. Documented as a known limitation, not silently worked around.
+
+      toggle-revamp task 5: this comment used to also list a second consumer — a "show Sliver
+      manually" fallback notification shown when Accessibility was denied. That notifier was
+      retired outright (deleted, not repurposed): the tile is now the sole primary control
+      regardless of Accessibility state (see CONTEXT.md), so that fallback notification has no
+      remaining reason to exist.
     -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
