@@ -44,8 +44,8 @@ val RAIL_WIDTH_DP = 74.dp
  * A single live telemetry reading shown on the rail, paired with its [MetricBand] so the Stats tab
  * can reuse the exact same (value, band) without redriving classification differently. [value]
  * is null when the underlying source couldn't produce a reading this poll (see
- * [TelemetrySnapshot]'s nullability doc comments, e.g. `cpuPercent` when `/proc/stat` is
- * unreadable) — [band] is always [MetricBand.Normal] in that case since there is nothing to
+ * [TelemetrySnapshot]'s nullability doc comments, e.g. `cpuTempCelsius` when no thermal zone could
+ * be resolved) — [band] is always [MetricBand.Normal] in that case since there is nothing to
  * classify; callers render "n/a" via [formatTelemetryValue] rather than trusting the band.
  */
 data class TelemetryReading(
@@ -58,8 +58,8 @@ data class TelemetryReading(
  * task 13's live-data wiring). Kept as a top-level object (rather than inlined at each call site)
  * so the rail and [ShelfStatsTab] share exactly one set of numbers — no risk of the two views
  * drifting to different thresholds. Temps: elevated >= 55C / critical >= 65C, matching the stats
- * mockup's own "Temp alert - Pulse sliver above 65C" copy. Load (CPU%/RAM%): elevated >= 75% /
- * critical >= 90%.
+ * mockup's own "Temp alert - Pulse sliver above 65C" copy. Load (RAM%; CPU load % was removed per
+ * the toggle-revamp spec): elevated >= 75% / critical >= 90%.
  */
 object MetricThresholds {
     const val TEMP_ELEVATED_AT_C = 55.0f
@@ -97,7 +97,6 @@ data class ShelfTelemetry(
     val cpuTempC: TelemetryReading,
     val gpuTempC: TelemetryReading,
     val battTempC: TelemetryReading,
-    val cpuLoadPct: TelemetryReading,
     val ramUsedPct: TelemetryReading,
     val ramUsedGb: Float,
     val ramTotalGb: Float,
@@ -109,7 +108,6 @@ data class ShelfTelemetry(
             cpuTempC = TelemetryReading(null, MetricBand.Normal),
             gpuTempC = TelemetryReading(null, MetricBand.Normal),
             battTempC = TelemetryReading(0f, MetricBand.Normal),
-            cpuLoadPct = TelemetryReading(null, MetricBand.Normal),
             ramUsedPct = TelemetryReading(0f, MetricBand.Normal),
             ramUsedGb = 0f,
             ramTotalGb = 0f,
@@ -142,7 +140,6 @@ fun shelfTelemetryFrom(
     cpuTempC = telemetryReadingFor(snapshot.cpuTempCelsius, MetricThresholds.TEMP_ELEVATED_AT_C, MetricThresholds.TEMP_CRITICAL_AT_C),
     gpuTempC = telemetryReadingFor(snapshot.gpuTempCelsius, MetricThresholds.TEMP_ELEVATED_AT_C, MetricThresholds.TEMP_CRITICAL_AT_C),
     battTempC = telemetryReadingFor(snapshot.batteryTempCelsius, MetricThresholds.TEMP_ELEVATED_AT_C, MetricThresholds.TEMP_CRITICAL_AT_C),
-    cpuLoadPct = telemetryReadingFor(snapshot.cpuPercent, MetricThresholds.LOAD_ELEVATED_AT_PCT, MetricThresholds.LOAD_CRITICAL_AT_PCT),
     ramUsedPct = telemetryReadingFor(snapshot.ramPercent, MetricThresholds.LOAD_ELEVATED_AT_PCT, MetricThresholds.LOAD_CRITICAL_AT_PCT),
     ramUsedGb = snapshot.ramUsedBytes / BYTES_PER_GB,
     ramTotalGb = snapshot.ramTotalBytes / BYTES_PER_GB,
@@ -153,7 +150,8 @@ fun shelfTelemetryFrom(
  * "vertical strip down the drawer's game-facing edge showing at-a-glance metrics ... always
  * visible while the drawer is open regardless of active tab". Matches
  * `drawer-stats-mockup.html`/`drawer-open-mockup.html`'s shared `.rail` markup: FPS micro-bar, a
- * divider, CPU/GPU/Batt temp micro-bars, another divider, then CPU%/MEM% dials.
+ * divider, CPU/GPU/Batt temp micro-bars, another divider, then the MEM% dial (CPU load % was
+ * removed per the toggle-revamp spec — see [TelemetrySnapshot]'s doc comment).
  *
  * This composable is placed by the caller ([ShelfPanel]) on whichever physical edge of the panel
  * faces the game — see [ShelfPanel]'s doc comment for that edge-resolution logic; this composable
@@ -200,7 +198,6 @@ fun ShelfTelemetryRail(telemetry: ShelfTelemetry, modifier: Modifier = Modifier)
             fraction = tempFraction(telemetry.battTempC.value),
         )
         RailDivider()
-        RailDialCell(label = "CPU %", reading = telemetry.cpuLoadPct)
         RailDialCell(label = "MEM %", reading = telemetry.ramUsedPct)
     }
 }
@@ -283,10 +280,10 @@ private fun RailDialCell(label: String, reading: TelemetryReading) {
  * has no direct conic-gradient background, so this uses a simple filled circle in the metric's
  * band color behind a smaller silver "hole" circle, with the percent digit centered on top — a
  * legible approximation rather than a pixel-perfect conic sweep (see task note for what's exact vs
- * approximated). A null [percent] (source unavailable this poll, e.g. `/proc/stat` unreadable —
- * see [TelemetrySnapshot.cpuPercent]'s doc comment) renders "-" instead of a digit; "n/a" doesn't
- * fit legibly inside the 28dp inner circle at this type scale, so "-" is used here specifically
- * (the rail's temp/FPS cells, which have room for full text, use [formatTelemetryValue]'s "n/a").
+ * approximated). A null [percent] (source unavailable this poll, e.g. `MemoryInfo` reporting a
+ * zero total) renders "-" instead of a digit; "n/a" doesn't fit legibly inside the 28dp inner
+ * circle at this type scale, so "-" is used here specifically (the rail's temp/FPS cells, which
+ * have room for full text, use [formatTelemetryValue]'s "n/a").
  */
 @Composable
 private fun Dial(percent: Float?, color: Color) {

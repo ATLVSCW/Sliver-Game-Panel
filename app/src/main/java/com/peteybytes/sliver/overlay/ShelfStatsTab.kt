@@ -42,10 +42,11 @@ import com.peteybytes.sliver.ui.theme.color
 /**
  * The Stats tab's body (task 10 layout; task 13 wires live data; task 14 wires the alert row): the
  * full labeled-bar version of the rail's metrics, per `drawer-stats-mockup.html`'s `.body` (FPS
- * hero row + `.stat` rows for CPU/GPU/Batt temp, CPU load, RAM, then the `.row-alert` temp-alert
- * toggle). Consumes the same [ShelfTelemetry] snapshot as [ShelfTelemetryRail] (built once by the
- * caller via [shelfTelemetryFrom]) so the rail and this tab never show two different readings for
- * the same underlying metric.
+ * hero row + `.stat` rows for CPU/GPU/Batt temp, RAM, then the `.row-alert` temp-alert toggle — CPU
+ * load % was removed per the toggle-revamp spec; CPU *temp* is unaffected). Consumes the same
+ * [ShelfTelemetry] snapshot as [ShelfTelemetryRail] (built once by the caller via
+ * [shelfTelemetryFrom]) so the rail and this tab never show two different readings for the same
+ * underlying metric.
  *
  * **Temp-alert row (task 14):** task 10 deliberately left the mockup's `.row-alert` ("Temp alert ·
  * Pulse sliver above 65 °C") out of this tab, since task 10's scope was layout/placeholder-values
@@ -127,13 +128,6 @@ fun ShelfStatsTab(
             unitText = " °C",
             fraction = tempFraction(telemetry.battTempC.value),
             color = telemetry.battTempC.band.color(),
-        )
-        StatBarRow(
-            label = "CPU load",
-            valueText = formatTelemetryValue(telemetry.cpuLoadPct.value, decimals = 0),
-            unitText = " %",
-            fraction = (telemetry.cpuLoadPct.value ?: 0f) / 100f,
-            color = telemetry.cpuLoadPct.band.color(),
         )
         StatBarRow(
             label = "RAM",
