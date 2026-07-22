@@ -123,11 +123,6 @@ private const val DEFAULT_TEMP_ALERT_THRESHOLD_C = 45.0f
  * @param onTempAlertThresholdChange invoked once per stepper tap with the new threshold value
  *   (already computed/clamped by [TempAlertMath.nextThresholdCelsius]); the caller persists the
  *   same way as [onTempAlertEnabledChange].
- * @param cacheSizeText already-formatted "Clear cache" subtitle (task 15,
- *   `CacheAssist.formatCacheSize`), passed straight through to the Stats tab's Clear-cache row —
- *   see [ShelfStatsTab]'s matching parameter doc comment for the null/Usage-Access contract.
- * @param onClearCacheClick invoked on the Stats tab's Clear-cache row tap; the caller closes the
- *   drawer and deep-links to `ACTION_APPLICATION_DETAILS_SETTINGS` for the current foreground app.
  * @param profilesState task P2: live `ProfilesState` (task P1's persistence model), collected by
  *   the caller the same way [telemetry]/[tempAlertEnabled] are — see [ShelfMappingTab]'s matching
  *   parameter doc comment. Drives the Mapping tab's profile selector and active-profile targets
@@ -182,8 +177,6 @@ fun ShelfPanel(
     tempAlertThresholdCelsius: Float = DEFAULT_TEMP_ALERT_THRESHOLD_C,
     onTempAlertEnabledChange: (Boolean) -> Unit = {},
     onTempAlertThresholdChange: (Float) -> Unit = {},
-    cacheSizeText: String? = null,
-    onClearCacheClick: () -> Unit = {},
     profilesState: ProfilesState = ProfilesState(),
     mappingEnabled: Boolean = false,
     onMappingEnabledChange: (Boolean) -> Unit = {},
@@ -271,8 +264,6 @@ fun ShelfPanel(
                                 tempAlertThresholdCelsius = tempAlertThresholdCelsius,
                                 onTempAlertEnabledChange = onTempAlertEnabledChange,
                                 onTempAlertThresholdChange = onTempAlertThresholdChange,
-                                cacheSizeText = cacheSizeText,
-                                onClearCacheClick = onClearCacheClick,
                                 sliverStyle = sliverStyle,
                                 onSliverStyleChange = onSliverStyleChange,
                                 opacityWhenIdle = opacityWhenIdle,

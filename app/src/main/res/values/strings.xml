@@ -4,7 +4,7 @@
 
     <!-- Onboarding / permissions walkthrough screen (task 5) -->
     <string name="onboarding_title">Setup</string>
-    <string name="onboarding_subtitle">Sliver needs a couple of permissions to work. Usage Access is optional.</string>
+    <string name="onboarding_subtitle">Sliver needs a couple of permissions to work.</string>
 
     <string name="onboarding_overlay_title">Display over other apps</string>
     <string name="onboarding_overlay_rationale">Sliver draws its shelf and drawer as a floating overlay on top of your emulator. Without this permission the overlay can\'t be drawn at all.</string>
@@ -16,19 +16,8 @@
     <string name="onboarding_accessibility_granted">Enabled</string>
     <string name="onboarding_accessibility_grant_button">Enable</string>
 
-    <string name="onboarding_usage_title">Usage Access (optional)</string>
-    <string name="onboarding_usage_rationale">Optional. Grants only unlock showing a cache size before you clear an emulator\'s cache. Sliver works fully without this.</string>
-    <string name="onboarding_usage_granted">Granted</string>
-    <string name="onboarding_usage_grant_button">Grant</string>
-    <string name="onboarding_usage_optional_badge">Optional — skippable</string>
-
     <string name="onboarding_offline_title">Fully offline</string>
     <string name="onboarding_offline_body">Sliver declares no INTERNET permission and makes no network requests of any kind. Nothing you do here ever leaves this device.</string>
-
-    <string name="onboarding_cache_title">Sliver\'s own cache</string>
-    <string name="onboarding_cache_body">Clears Sliver\'s own app cache — not an emulator\'s. Good offline housekeeping, nothing more.</string>
-    <string name="onboarding_cache_button">Clear my cache</string>
-    <string name="onboarding_cache_cleared_toast">Sliver\'s cache cleared</string>
 
     <string name="onboarding_tab_setup">Setup</string>
 

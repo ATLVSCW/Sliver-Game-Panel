@@ -31,7 +31,6 @@ import com.peteybytes.sliver.data.model.Settings
 import com.peteybytes.sliver.data.model.ShelfSizingMode
 import com.peteybytes.sliver.data.model.ShelfTab
 import com.peteybytes.sliver.data.model.SliverStyle
-import com.peteybytes.sliver.cache.CacheAssist
 import com.peteybytes.sliver.foreground.AppState
 import com.peteybytes.sliver.foreground.TapFlashEvent
 import com.peteybytes.sliver.overlay.SHELF_PANEL_WIDTH_DP
@@ -52,7 +51,6 @@ import com.peteybytes.sliver.overlay.TempAlertMath
 import com.peteybytes.sliver.overlay.shelfTelemetryFrom
 import com.peteybytes.sliver.telemetry.FpsEstimator
 import com.peteybytes.sliver.telemetry.TelemetrySampler
-import com.peteybytes.sliver.ui.config.isUsageAccessGranted
 import com.peteybytes.sliver.ui.theme.SliverTheme
 import com.peteybytes.sliver.ui.theme.reducedMotionActive
 import kotlinx.coroutines.CoroutineScope
@@ -1228,9 +1226,6 @@ class OverlayService : Service() {
                         tempAlertThresholdCelsius = liveSettings.tempAlertThresholdCelsius,
                         onTempAlertEnabledChange = { enabled -> onTempAlertEnabledChanged(enabled) },
                         onTempAlertThresholdChange = { threshold -> onTempAlertThresholdChanged(threshold) },
-                        // cacheSizeText/onClearCacheClick left at their default values (task 4's
-                        // scope to delete the params themselves — see toggle-revamp task 2's
-                        // cross-task note).
                         isLandscape = isLandscapeForShelf,
                         profilesState = liveProfilesState,
                         mappingEnabled = liveSettings.mappingEnabled,
