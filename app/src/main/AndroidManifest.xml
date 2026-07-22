@@ -35,6 +35,12 @@
     -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!--
+      Reboot-resume (toggle-revamp task 8, AC10): required to receive BOOT_COMPLETED so
+      BootCompletedReceiver can restart the overlay if it was toggled on before the reboot.
+    -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
     <application
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
@@ -104,6 +110,19 @@
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
             </intent-filter>
         </service>
+
+        <!--
+          Reboot-resume (toggle-revamp task 8, AC10): restarts the overlay after a device reboot if
+          Settings.sliverEnabled was true beforehand (see BootCompletedReceiver's doc comment).
+          exported=true is required for the system to deliver the BOOT_COMPLETED broadcast to it.
+        -->
+        <receiver
+            android:name=".boot.BootCompletedReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
 
     </application>
 
