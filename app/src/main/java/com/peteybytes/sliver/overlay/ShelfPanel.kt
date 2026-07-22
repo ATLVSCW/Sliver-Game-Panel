@@ -127,11 +127,6 @@ private const val DEFAULT_TEMP_ALERT_THRESHOLD_C = 45.0f
  *   see [ShelfStatsTab]'s matching parameter doc comment for the null/Usage-Access contract.
  * @param onClearCacheClick invoked on the Stats tab's Clear-cache row tap; the caller closes the
  *   drawer and deep-links to `ACTION_APPLICATION_DETAILS_SETTINGS` for the current foreground app.
- * @param manualMode task 16 (AC7): true when this session was started via the QS tile or
- *   notification "Show Sliver" action rather than a normal accessibility-triggered watched-app
- *   entry — see `service.OverlayService`'s "Task 16: manual-show mode" doc section for the full
- *   contract. Threaded straight through to [ShelfMappingTab], the natural home for a
- *   "mapping is unavailable" explainer since it's literally the Mapping tab's own content.
  * @param profilesState task P2: live `ProfilesState` (task P1's persistence model), collected by
  *   the caller the same way [telemetry]/[tempAlertEnabled] are — see [ShelfMappingTab]'s matching
  *   parameter doc comment. Drives the Mapping tab's profile selector and active-profile targets
@@ -188,7 +183,6 @@ fun ShelfPanel(
     onTempAlertThresholdChange: (Float) -> Unit = {},
     cacheSizeText: String? = null,
     onClearCacheClick: () -> Unit = {},
-    manualMode: Boolean = false,
     profilesState: ProfilesState = ProfilesState(),
     mappingEnabled: Boolean = false,
     onMappingEnabledChange: (Boolean) -> Unit = {},
@@ -294,7 +288,6 @@ fun ShelfPanel(
                                 onSwitchProfile = onSwitchProfile,
                                 onCreateProfile = onCreateProfile,
                                 onRenameActiveProfile = onRenameActiveProfile,
-                                manualMode = manualMode,
                                 isLandscape = isLandscape,
                                 modifier = Modifier.fillMaxSize(),
                             )

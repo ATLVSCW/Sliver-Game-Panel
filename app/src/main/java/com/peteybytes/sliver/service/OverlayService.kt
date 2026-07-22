@@ -138,29 +138,6 @@ class OverlayService : Service() {
      */
     private var foregroundPackage by mutableStateOf<String?>(null)
 
-    // ---- Task 16: manual-show mode (QS tile + notification action, AC7) ----
-    //
-    // Normal path (task 6): SliverAccessibilityService starts this service with a plain,
-    // extra-less Intent on watched-app enter. Fallback path (task 16): SliverTileService or
-    // ManualShowNotifier's notification action starts it with EXTRA_MANUAL_MODE = true, for use
-    // when accessibility is denied (so the normal path can never fire) or whenever the user just
-    // wants to force-show the sliver. See ShelfPanel's `manualMode` param / ShelfMappingTab
-    // for where this flag surfaces as an explainer.
-    //
-    // Read-timing note: unlike every other per-session field above (foregroundPackage, dockSide,
-    // style, ...), this one is NOT derived in onCreate — Service.onCreate() receives no Intent at
-    // all in the Android lifecycle, only onStartCommand(intent, ...) does. onStartCommand always
-    // runs once immediately after onCreate for a freshly-started instance (and again, redundantly,
-    // if the OS or a caller re-delivers a start while already running — see onStartCommand's own
-    // doc comment), so by the time a user could possibly interact with the sliver/shelf (which
-    // requires the window to already be on screen), this field already holds the correct,
-    // freshly-derived value from the most recent start Intent. Deliberately re-derived (not merged
-    // with the previous value) on every onStartCommand call: if a normal accessibility-triggered
-    // start Intent arrives on an already-manually-shown instance (a watched app just entered
-    // foreground while the manual sliver was up), the instance correctly flips back to
-    // non-manual/normal mode — the accessibility-driven reason is now the live, correct one.
-    private var manualMode: Boolean = false
-
     // ---- Task 8: drag/reposition/edge-switch live state ----
     //
     // These mirror what's currently applied to the live WindowManager.LayoutParams while a drag is
@@ -399,14 +376,9 @@ class OverlayService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         // Foreground promotion + window attach happen in onCreate. If the OS re-delivers a start
         // (it shouldn't, given START_NOT_STICKY and the accessibility-service-driven lifecycle) —
-        // or a tile/notification tap starts an already-running instance — ensure we're still
-        // foreground and the window is present.
+        // or a tile tap starts an already-running instance — ensure we're still foreground and the
+        // window is present.
         Log.d(TAG, "onStartCommand")
-        // Task 16: re-derive manualMode fresh from this call's Intent every time — see this
-        // class's "Task 16: manual-show mode" field doc comment for why this is deliberately not
-        // merged with the previous value.
-        manualMode = intent?.getBooleanExtra(EXTRA_MANUAL_MODE, false) ?: false
-        OverlayServiceState.updateManualMode(manualMode)
         if (sliverView == null) addSliverWindow()
         return START_NOT_STICKY
     }
@@ -1344,14 +1316,6 @@ class OverlayService : Service() {
                         onTempAlertThresholdChange = { threshold -> onTempAlertThresholdChanged(threshold) },
                         cacheSizeText = cacheSizeText,
                         onClearCacheClick = { onClearCacheClicked() },
-                        // Task 16 (AC7): read once at shelf-open time, same pattern as
-                        // currentShelfSizingMode/currentLastTab above — manualMode itself is only
-                        // ever flipped by a fresh onStartCommand call, which (per that field's doc
-                        // comment) always happens before the user could possibly open the drawer,
-                        // so a read-once-per-open is equivalent to live here without needing a
-                        // StateFlow collector for a value that cannot change mid-session in
-                        // practice.
-                        manualMode = manualMode,
                         isLandscape = isLandscapeForShelf,
                         profilesState = liveProfilesState,
                         mappingEnabled = liveSettings.mappingEnabled,
@@ -1573,22 +1537,11 @@ class OverlayService : Service() {
         private const val SHELF_SNAP_MILLIS = 300
 
         /**
-         * Boolean [Intent] extra (task 16, AC7): present and `true` on a start `Intent` means
-         * "show the sliver even though no watched app is foreground / accessibility may be
-         * denied" (tile/notification-triggered), as opposed to a plain accessibility-triggered
-         * start (task 6), which never sets this extra. See [manualMode]'s field doc comment for
-         * the full read-timing contract.
-         */
-        const val EXTRA_MANUAL_MODE = "manual_mode"
-
-        /**
-         * Builds the shared start [Intent] used by both
-         * [com.peteybytes.sliver.tile.SliverTileService] and [ManualShowNotifier]'s notification
-         * action (task 16) — a single source of truth for "how do you manually force-show the
-         * sliver", so the two entry points can never drift out of sync on the extra's key/value.
+         * Builds the start [Intent] used by [com.peteybytes.sliver.tile.SliverTileService] — the
+         * sole primary way to show the sliver (toggle-revamp task 1).
          */
         fun manualShowIntent(context: android.content.Context): Intent =
-            Intent(context, OverlayService::class.java).putExtra(EXTRA_MANUAL_MODE, true)
+            Intent(context, OverlayService::class.java)
 
         /** Plain stop [Intent] for this service, reused by [com.peteybytes.sliver.tile.SliverTileService]'s toggle-off path. */
         fun stopIntent(context: android.content.Context): Intent = Intent(context, OverlayService::class.java)

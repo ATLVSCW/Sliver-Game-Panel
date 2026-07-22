@@ -113,4 +113,16 @@ data class Settings(
      */
     val sliverOffsetPortrait: Float = 0.5f,
     val sliverOffsetLandscape: Float = 0.5f,
+    /**
+     * Whether the sliver overlay should currently be showing, per the toggle-revamp's sole
+     * activation mechanism: [com.peteybytes.sliver.tile.SliverTileService]. Written on every tile
+     * tap alongside its existing [com.peteybytes.sliver.service.OverlayServiceState.isRunning]-
+     * driven start/stop of [com.peteybytes.sliver.service.OverlayService] (which remains the
+     * live/in-memory source of truth for the running overlay itself while the process is alive —
+     * this field exists purely so a reboot-resume receiver has something durable to read, since
+     * `isRunning` is an in-memory `StateFlow` that dies with the process).
+     *
+     * Defaults to `false`: on first run/install nothing has ever been toggled on yet.
+     */
+    val sliverEnabled: Boolean = false,
 )

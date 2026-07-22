@@ -72,19 +72,6 @@ import com.peteybytes.sliver.ui.theme.Spectral
  * active-profile targets list is read-only display (label or "(unlabeled)") — no edit/delete UI,
  * since editing a target's placement is P3's placement editor's job, not this tab's.
  *
- * ## manualMode (task 16 addendum, AC7 — preserved from `ShelfMappingPlaceholder`)
- *
- * When [manualMode] is true (this session was force-shown via the QS tile or notification action
- * rather than a normal accessibility-triggered watched-app entry), an explainer card is shown at
- * the top of this tab with the same substance as the original placeholder's AC7 copy: mapping's
- * eventual capture/dispatch design depends on `SliverAccessibilityService.dispatchGesture`, so a
- * manually-forced session — which may exist precisely *because* accessibility is denied — has no
- * guarantee that path will ever be available here. The rest of the tab (toggle, Key adapter,
- * profile selector, targets list) still renders normally beneath it: none of those controls
- * actually depend on accessibility being granted *yet* (they're pure Settings/ProfilesState reads
- * and writes), so there's no functional reason to hide them — only the explainer's own honesty
- * that mapping can't *actually* work in this mode once P4/P5 exist.
- *
  * @param profilesState live `ProfilesState` (task P1), collected by the caller
  *   ([com.peteybytes.sliver.service.OverlayService]) the same way `tempAlertEnabled`/
  *   `tempAlertThresholdCelsius` are — see [ShelfPanel]'s matching parameter doc comments. The
@@ -105,7 +92,6 @@ import com.peteybytes.sliver.ui.theme.Spectral
  * @param onRenameActiveProfile invoked with an already-validated, trimmed new name when the user
  *   confirms renaming the active profile; the caller persists via
  *   `SettingsRepository.renameProfile` against whichever profile is active at write time.
- * @param manualMode task 16 (AC7) — see this doc comment's "manualMode" section above.
  * @param isLandscape task P6 (AC13): the device's current orientation, read once by the caller
  *   ([com.peteybytes.sliver.service.OverlayService]) at shelf-open time — see [ShelfPanel]'s
  *   matching parameter doc comment for the full "why read-once, not live" reasoning. Drives
@@ -121,7 +107,6 @@ fun ShelfMappingTab(
     onSwitchProfile: (String) -> Unit = {},
     onCreateProfile: (String) -> Unit = {},
     onRenameActiveProfile: (String) -> Unit = {},
-    manualMode: Boolean = false,
     isLandscape: Boolean = false,
 ) {
     val activeProfile = profilesState.profiles.firstOrNull { it.id == profilesState.activeProfileId }
@@ -138,18 +123,6 @@ fun ShelfMappingTab(
             .padding(horizontal = 13.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(11.dp),
     ) {
-        if (manualMode) {
-            ShelfCard {
-                Text(
-                    text = "Manual-show mode: Accessibility is off, so mapping is unavailable " +
-                        "here. Enable Accessibility in Sliver's setup screen to unlock mapping " +
-                        "once it ships.",
-                    style = SansSmall,
-                    color = InkFaint,
-                )
-            }
-        }
-
         MappingToggleRow(enabled = mappingEnabled, onEnabledChange = onMappingEnabledChange)
 
         KeyAdapterButton(onClick = onKeyAdapterClick)
@@ -309,8 +282,7 @@ private fun TextActionLabel(text: String, onClick: () -> Unit) {
  * dispatch entirely (task P5's `TapDispatchResolver.placementForOrientation` null-check). This
  * card surfaces that same null-check as a visible "remap for this orientation" hint so the user
  * understands *why* a mapped button they pressed did nothing: the label is dimmed to [InkFaint]
- * (this project's existing muted/inactive treatment, e.g. [ShelfMappingTab]'s manualMode
- * explainer) and a small [Amber] caption line names the missing orientation — [Amber] is this
+ * (this project's existing muted/inactive treatment) and a small [Amber] caption line names the missing orientation — [Amber] is this
  * project's existing "needs attention" warning token (`MetricBand.Elevated`, see
  * `ui/theme/MetricBand.kt`), reused here rather than inventing a new color, matching AC13's
  * "suspended... with the hint shown" wording without being as alarming as [Rose]'s
