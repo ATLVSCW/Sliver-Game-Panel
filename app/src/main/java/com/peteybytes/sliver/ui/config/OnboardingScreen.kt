@@ -24,7 +24,6 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,7 +39,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.peteybytes.sliver.R
-import com.peteybytes.sliver.service.ManualShowNotifier
 import com.peteybytes.sliver.ui.theme.FrostedSurface
 import com.peteybytes.sliver.ui.theme.Ink
 import com.peteybytes.sliver.ui.theme.InkFaint
@@ -113,16 +111,6 @@ private fun rememberGrantState(): GrantState {
 fun OnboardingScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val grants = rememberGrantState()
-
-    // Task 16 (AC7): keep the "show Sliver manually" notification's presence in sync with the
-    // accessibility grant state every time this screen (re)computes with a fresh GrantState — see
-    // ManualShowNotifier's own doc comment for why this app-open-driven trigger point is the only
-    // honest option (no always-on background component exists while accessibility is denied).
-    // Keyed on the observed boolean (not Unit) so this only actually posts/cancels when the value
-    // changes, not on every unrelated recomposition.
-    LaunchedEffect(grants.accessibilityGranted) {
-        ManualShowNotifier.updateAccessibilityDeniedNotification(context, grants.accessibilityGranted)
-    }
 
     Scaffold(
         modifier = modifier,
