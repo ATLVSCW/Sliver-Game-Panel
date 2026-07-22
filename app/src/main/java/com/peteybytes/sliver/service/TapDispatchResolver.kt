@@ -7,7 +7,7 @@ import com.peteybytes.sliver.overlay.PlacementEditorMath
 /**
  * Pure, Android-framework-free tap-dispatch decision + coordinate math (task P5), extracted out of
  * [SliverAccessibilityService] for exactly the same reason as [KeyCaptureResolver] /
- * [ForegroundTransitionResolver] / [com.peteybytes.sliver.overlay.PlacementEditorMath]: this is the
+ * [com.peteybytes.sliver.overlay.PlacementEditorMath]: this is the
  * small, easy-to-get-wrong "should we tap, and where" logic that is worth unit-testing on the plain
  * JVM without a device. The real dispatch (`AccessibilityService.dispatchGesture`, the
  * `GestureDescription`/`Path` construction, the flash-window rendering) is framework-only glue that

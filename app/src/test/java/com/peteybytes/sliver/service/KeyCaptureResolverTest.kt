@@ -9,11 +9,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Plain-JVM tests for the pure controller key-capture decision logic (ADR-0003 / task P4). Exactly
- * like `ForegroundTransitionResolverTest`, the Android-specific glue in
- * `SliverAccessibilityService.onKeyEvent` (the framework `KeyEvent` reads, the `return`-to-consume
- * behavior) can't run here, but the whole consume/pass-through + combo decision is pure and is
- * covered in full below.
+ * Plain-JVM tests for the pure controller key-capture decision logic (ADR-0003 / task P4). The
+ * Android-specific glue in `SliverAccessibilityService.onKeyEvent` (the framework `KeyEvent` reads,
+ * the `return`-to-consume behavior) can't run here, but the whole consume/pass-through + combo
+ * decision is pure and is covered in full below.
  *
  * Only `KeyEvent`'s `KEYCODE_*`/`ACTION_*` **constants** are referenced — they are compile-time
  * `static final int` values inlined by the compiler, so no `KeyEvent` class is loaded at runtime
