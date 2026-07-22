@@ -9,7 +9,7 @@ import org.junit.Test
  * `ANIMATOR_DURATION_SCALE`-float → boolean decision is testable on the plain JVM; the
  * `Settings.Global.getFloat` read in [reducedMotionActive] is framework-bound (stub `android.jar`
  * throws) and is verified by code inspection only, same precedent as the other framework-glue in
- * this codebase (e.g. `PermissionState`'s intents, `CacheAssist.queryCacheBytes`).
+ * this codebase (e.g. `PermissionState`'s intents).
  */
 class ReducedMotionTest {
 

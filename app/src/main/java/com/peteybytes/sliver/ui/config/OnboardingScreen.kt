@@ -3,7 +3,6 @@ package com.peteybytes.sliver.ui.config
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -60,18 +59,15 @@ import com.peteybytes.sliver.ui.theme.StageBackground
 private data class GrantState(
     val overlayGranted: Boolean,
     val accessibilityGranted: Boolean,
-    val usageAccessGranted: Boolean,
 )
 
 /**
- * Re-checks all three grants right now. Cheap synchronous system calls
- * ([Settings.canDrawOverlays], two [Settings.Secure] reads, one [android.app.AppOpsManager] call)
- * — safe to call from the composition thread on every resume.
+ * Re-checks both grants right now. Cheap synchronous system calls ([Settings.canDrawOverlays], two
+ * [Settings.Secure] reads) — safe to call from the composition thread on every resume.
  */
 private fun currentGrantState(context: android.content.Context): GrantState = GrantState(
     overlayGranted = Settings.canDrawOverlays(context),
     accessibilityGranted = isSliverAccessibilityServiceEnabled(context),
-    usageAccessGranted = isUsageAccessGranted(context),
 )
 
 /**
@@ -103,10 +99,9 @@ private fun rememberGrantState(): GrantState {
 
 /**
  * Permissions onboarding walkthrough (task 5, AC7): one card per grant with rationale + a button
- * that deep-links to the relevant system settings screen, plus the offline statement and a
- * "clear my own cache" housekeeping action. Reflects current grant state on every composition and
- * re-checks on `ON_RESUME` via [rememberGrantState] so returning from system Settings updates the
- * UI without a manual restart.
+ * that deep-links to the relevant system settings screen, plus the offline statement. Reflects
+ * current grant state on every composition and re-checks on `ON_RESUME` via [rememberGrantState]
+ * so returning from system Settings updates the UI without a manual restart.
  *
  * Intentionally not a blocking wizard — every card, including the two required ones, is just
  * informational + a button; nothing here prevents the user from leaving this screen regardless of
@@ -205,26 +200,7 @@ fun OnboardingScreen(modifier: Modifier = Modifier) {
             }
 
             item {
-                PermissionCard(
-                    title = stringResource(R.string.onboarding_usage_title),
-                    rationale = stringResource(R.string.onboarding_usage_rationale),
-                    granted = grants.usageAccessGranted,
-                    grantedLabel = stringResource(R.string.onboarding_usage_granted),
-                    buttonLabel = stringResource(R.string.onboarding_usage_grant_button),
-                    optionalBadge = stringResource(R.string.onboarding_usage_optional_badge),
-                    onGrantClick = {
-                        val intent = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
-                        context.startActivity(intent)
-                    },
-                )
-            }
-
-            item {
                 OfflineStatementCard()
-            }
-
-            item {
-                ClearCacheCard()
             }
         }
     }
@@ -238,7 +214,6 @@ private fun PermissionCard(
     grantedLabel: String,
     buttonLabel: String,
     onGrantClick: () -> Unit,
-    optionalBadge: String? = null,
 ) {
     FrostedSurface(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp)) {
@@ -249,13 +224,6 @@ private fun PermissionCard(
                     color = Ink,
                     modifier = Modifier.weight(1f),
                 )
-                if (optionalBadge != null) {
-                    Text(
-                        text = optionalBadge,
-                        style = SansSmall,
-                        color = InkFaint,
-                    )
-                }
             }
             Spacer(modifier = Modifier.height(6.dp))
             Text(
@@ -314,46 +282,4 @@ private fun OfflineStatementCard() {
             )
         }
     }
-}
-
-@Composable
-private fun ClearCacheCard() {
-    val context = LocalContext.current
-    val clearedMessage = stringResource(R.string.onboarding_cache_cleared_toast)
-
-    FrostedSurface(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Text(
-                text = stringResource(R.string.onboarding_cache_title),
-                style = SansHeading,
-                color = Ink,
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = stringResource(R.string.onboarding_cache_body),
-                style = SansBody,
-                color = InkSoft,
-            )
-            Spacer(modifier = Modifier.height(12.dp))
-            GrantButton(
-                label = stringResource(R.string.onboarding_cache_button),
-                onClick = {
-                    clearSliverOwnCache(context)
-                    Toast.makeText(context, clearedMessage, Toast.LENGTH_SHORT).show()
-                },
-            )
-        }
-    }
-}
-
-/**
- * Deletes Sliver's own on-device cache directories (never another app's — that's the separate
- * "cache assist" feature, task 15, which targets the foreground emulator via
- * `StorageStatsManager`/App Info deep-link). Simple best-effort housekeeping: failures are
- * swallowed since this is a low-stakes convenience action, not a critical operation, and the
- * cache dirs will simply be recreated by the OS/app as needed regardless of outcome.
- */
-private fun clearSliverOwnCache(context: android.content.Context) {
-    runCatching { context.cacheDir?.deleteRecursively() }
-    runCatching { context.externalCacheDir?.deleteRecursively() }
 }
