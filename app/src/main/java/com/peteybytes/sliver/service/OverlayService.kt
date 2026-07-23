@@ -1244,6 +1244,7 @@ class OverlayService : Service() {
                         shelfSizingMode = liveSettings.shelfSizingMode,
                         onShelfSizingModeChange = { mode -> onShelfSizingModeChanged(mode) },
                         onRenameActiveProfile = { name -> onRenameActiveProfileRequested(name) },
+                        onTextInputVisibilityChange = { visible -> setShelfWindowFocusable(visible) },
                     )
                 }
             }
@@ -1333,6 +1334,36 @@ class OverlayService : Service() {
             x = -(shelfPanelWidthPx - revealPx).toInt()
             y = 0
         }
+    }
+
+    /**
+     * Bug fix (`feedback.md`: "opens the textblock to edit the profile name but the keyboard does
+     * not show"): the shelf window is built `FLAG_NOT_FOCUSABLE` by [buildShelfLayoutParams] so it
+     * never steals input focus from the game — but a window that can't take input focus also can't
+     * take keyboard focus, so the IME silently never appears for [ShelfMappingTab]'s profile
+     * create/rename [OutlinedTextField], no matter what that composable does. `ShelfMappingTab`'s
+     * `onTextInputVisibilityChange` callback (wired through [ShelfPanel]) calls this with `true`
+     * for the lifetime of that name-prompt modal and `false` when it's dismissed, so the window is
+     * focusable for exactly as long as (and only as long as) the user might be typing into it —
+     * every other moment the shelf is open, it stays non-focusable exactly as before.
+     *
+     * No-op if the shelf window isn't currently up ([shelfWindowRoot] null): can't happen in
+     * practice (the modal can only be showing while the shelf window that hosts it exists), but
+     * guards against a stray late callback during teardown.
+     */
+    private fun setShelfWindowFocusable(focusable: Boolean) {
+        val view = shelfWindowRoot ?: return
+        val params = view.layoutParams as? WindowManager.LayoutParams ?: return
+        if (focusable) {
+            params.flags = params.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()
+            params.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE or
+                WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN
+        } else {
+            params.flags = params.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+            params.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_UNSPECIFIED
+        }
+        runCatching { windowManager.updateViewLayout(view, params) }
+            .onFailure { Log.w(TAG, "Failed to update shelf window focusability", it) }
     }
 
     // ---- Foreground notification ----

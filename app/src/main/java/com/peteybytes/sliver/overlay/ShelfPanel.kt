@@ -143,6 +143,8 @@ private const val DEFAULT_TEMP_ALERT_THRESHOLD_C = 45.0f
  * @param onRenameActiveProfile task P2: invoked with an already-validated, trimmed new name when
  *   the user confirms renaming the active profile; the caller persists via
  *   `SettingsRepository.renameProfile`.
+ * @param onTextInputVisibilityChange forwarded straight through to [ShelfMappingTab] — see its
+ *   matching parameter doc comment for the shelf-window-focusability fix this drives.
  * @param isLandscape task P6 (AC13): the device's current orientation, read once by the caller at
  *   shelf-open time (see `OverlayService.addShelfWindow`'s matching doc comment for why a read-once
  *   value — not a live Compose-recomposed one — is the right sourcing here). Threaded straight
@@ -185,6 +187,7 @@ fun ShelfPanel(
     onSwitchProfile: (String) -> Unit = {},
     onCreateProfile: (String) -> Unit = {},
     onRenameActiveProfile: (String) -> Unit = {},
+    onTextInputVisibilityChange: (Boolean) -> Unit = {},
     isLandscape: Boolean = false,
     sliverStyle: SliverStyle = SliverStyle.THIN_LINE,
     onSliverStyleChange: (SliverStyle) -> Unit = {},
@@ -289,6 +292,7 @@ fun ShelfPanel(
                                 onSwitchProfile = onSwitchProfile,
                                 onCreateProfile = onCreateProfile,
                                 onRenameActiveProfile = onRenameActiveProfile,
+                                onTextInputVisibilityChange = onTextInputVisibilityChange,
                                 isLandscape = isLandscape,
                                 modifier = Modifier.fillMaxSize(),
                             )
