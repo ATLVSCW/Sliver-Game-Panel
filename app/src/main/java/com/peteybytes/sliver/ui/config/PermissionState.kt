@@ -1,8 +1,6 @@
 package com.peteybytes.sliver.ui.config
 
-import android.app.AppOpsManager
 import android.content.Context
-import android.os.Process
 import android.provider.Settings
 
 /**
@@ -62,28 +60,4 @@ fun isSliverAccessibilityServiceEnabled(context: Context): Boolean {
         Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
     )
     return parseEnabledAccessibilityServices(enabledServices, ACCESSIBILITY_SERVICE_COMPONENT)
-}
-
-/**
- * Whether Usage Access is granted to this app, via the standard `AppOpsManager` check — there is
- * no dedicated boolean API for this permission (unlike `Settings.canDrawOverlays`), so checking
- * `OPSTR_GET_USAGE_STATS` against this app's own uid/package is the conventional technique used
- * across the ecosystem for this exact check.
- *
- * [AppOpsManager.unsafeCheckOpNoThrow] is annotated `@Deprecated` by the platform (in favor of
- * `noteOp`/`noteOpNoThrow`, which additionally *record* a usage event for op-monitoring purposes —
- * semantics we don't want for a passive read-only capability check). It remains the standard,
- * functionally-correct call for exactly this "is this op currently allowed" query and is used
- * unconditionally since minSdk 31 is already `>= Build.VERSION_CODES.Q`, making any pre-Q
- * `checkOpNoThrow` fallback dead code.
- */
-@Suppress("DEPRECATION")
-fun isUsageAccessGranted(context: Context): Boolean {
-    val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as? AppOpsManager ?: return false
-    val mode = appOps.unsafeCheckOpNoThrow(
-        AppOpsManager.OPSTR_GET_USAGE_STATS,
-        Process.myUid(),
-        context.packageName,
-    )
-    return mode == AppOpsManager.MODE_ALLOWED
 }

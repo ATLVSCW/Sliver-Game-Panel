@@ -9,21 +9,6 @@
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
     <!--
-      Task 20: without this declaration, Sliver can never appear in Settings -> Apps ->
-      Special access -> Usage data access at all (confirmed empirically per review.md Finding 3),
-      so isUsageAccessGranted()'s AppOpsManager check (PermissionState.kt) has no way to ever be
-      satisfied by a real user. PACKAGE_USAGE_STATS is a "special access" permission, not a
-      dangerous runtime permission and not INTERNET; there is still no runtime prompt, the user
-      must flip it on manually in system Settings, same as before. tools:ignore="ProtectedPermissions"
-      suppresses the lint/build warning Android Studio raises for this normally system-app-only
-      permission; declaring it here is the standard, sanctioned mechanism for a regular app to
-      become listed/grantable on that settings screen.
-    -->
-    <uses-permission
-        android:name="android.permission.PACKAGE_USAGE_STATS"
-        tools:ignore="ProtectedPermissions" />
-
-    <!--
       Foreground service for the overlay (task 7). OverlayService promotes itself to foreground so
       it survives while a watched app is playing. On API 34+ a foreground-service *type* is
       mandatory; there is no dedicated type for "draw a WindowManager overlay HUD", so we use
@@ -36,29 +21,25 @@
 
     <!--
       Task 16 (AC7): required on API 33+ (targetSdk 36) for any notification to actually post,
-      including the pre-existing OverlayService FGS notification (task 7) and the new
-      ManualShowNotifier "show Sliver manually" notification. Declaring it here is necessary but
+      including the OverlayService FGS notification (task 7). Declaring it here is necessary but
       not sufficient — it must also be runtime-granted by the user on API 33+; this task does not
       build a runtime-request flow (out of scope, see task 16's note), so on a fresh API 33+
-      install neither notification will display until the user separately grants it via system
+      install the notification will not display until the user separately grants it via system
       Settings. Documented as a known limitation, not silently worked around.
+
+      toggle-revamp task 5: this comment used to also list a second consumer — a "show Sliver
+      manually" fallback notification shown when Accessibility was denied. That notifier was
+      retired outright (deleted, not repurposed): the tile is now the sole primary control
+      regardless of Accessibility state (see CONTEXT.md), so that fallback notification has no
+      remaining reason to exist.
     -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!--
-      Package-visibility filtering (API 30+): without this, PackageManager.getInstalledApplications
-      only returns Sliver itself. We deliberately do NOT request the QUERY_ALL_PACKAGES permission
-      (a Play Store policy red flag for an app that has no real need to see every package, e.g.
-      other apps' internal libraries/services). Instead we declare the standard, non-invasive
-      <queries> intent filter for "apps with a launcher icon" — exactly the set a watched-apps
-      picker needs (users only ever want to watch something they can actually launch and play).
+      Reboot-resume (toggle-revamp task 8, AC10): required to receive BOOT_COMPLETED so
+      BootCompletedReceiver can restart the overlay if it was toggled on before the reboot.
     -->
-    <queries>
-        <intent>
-            <action android:name="android.intent.action.MAIN" />
-            <category android:name="android.intent.category.LAUNCHER" />
-        </intent>
-    </queries>
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <application
         android:allowBackup="true"
@@ -129,6 +110,19 @@
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
             </intent-filter>
         </service>
+
+        <!--
+          Reboot-resume (toggle-revamp task 8, AC10): restarts the overlay after a device reboot if
+          Settings.sliverEnabled was true beforehand (see BootCompletedReceiver's doc comment).
+          exported=true is required for the system to deliver the BOOT_COMPLETED broadcast to it.
+        -->
+        <receiver
+            android:name=".boot.BootCompletedReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
 
     </application>
 

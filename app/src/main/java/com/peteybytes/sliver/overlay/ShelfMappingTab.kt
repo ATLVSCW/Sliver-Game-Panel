@@ -15,21 +15,24 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.unit.dp
 import com.peteybytes.sliver.data.model.Profile
 import com.peteybytes.sliver.data.model.ProfileNaming
@@ -37,6 +40,7 @@ import com.peteybytes.sliver.data.model.ProfilesState
 import com.peteybytes.sliver.data.model.Target
 import com.peteybytes.sliver.service.TapDispatchResolver
 import com.peteybytes.sliver.ui.theme.Amber
+import com.peteybytes.sliver.ui.theme.DrawerDivider
 import com.peteybytes.sliver.ui.theme.Ink
 import com.peteybytes.sliver.ui.theme.InkFaint
 import com.peteybytes.sliver.ui.theme.MonoCaption
@@ -45,6 +49,7 @@ import com.peteybytes.sliver.ui.theme.SansBody
 import com.peteybytes.sliver.ui.theme.SansSmall
 import com.peteybytes.sliver.ui.theme.Seam
 import com.peteybytes.sliver.ui.theme.Spectral
+import kotlinx.coroutines.delay
 
 /**
  * The Mapping tab's real body (task P2), replacing task 10's `ShelfMappingPlaceholder` (which was
@@ -72,19 +77,6 @@ import com.peteybytes.sliver.ui.theme.Spectral
  * active-profile targets list is read-only display (label or "(unlabeled)") — no edit/delete UI,
  * since editing a target's placement is P3's placement editor's job, not this tab's.
  *
- * ## manualMode (task 16 addendum, AC7 — preserved from `ShelfMappingPlaceholder`)
- *
- * When [manualMode] is true (this session was force-shown via the QS tile or notification action
- * rather than a normal accessibility-triggered watched-app entry), an explainer card is shown at
- * the top of this tab with the same substance as the original placeholder's AC7 copy: mapping's
- * eventual capture/dispatch design depends on `SliverAccessibilityService.dispatchGesture`, so a
- * manually-forced session — which may exist precisely *because* accessibility is denied — has no
- * guarantee that path will ever be available here. The rest of the tab (toggle, Key adapter,
- * profile selector, targets list) still renders normally beneath it: none of those controls
- * actually depend on accessibility being granted *yet* (they're pure Settings/ProfilesState reads
- * and writes), so there's no functional reason to hide them — only the explainer's own honesty
- * that mapping can't *actually* work in this mode once P4/P5 exist.
- *
  * @param profilesState live `ProfilesState` (task P1), collected by the caller
  *   ([com.peteybytes.sliver.service.OverlayService]) the same way `tempAlertEnabled`/
  *   `tempAlertThresholdCelsius` are — see [ShelfPanel]'s matching parameter doc comments. The
@@ -105,7 +97,15 @@ import com.peteybytes.sliver.ui.theme.Spectral
  * @param onRenameActiveProfile invoked with an already-validated, trimmed new name when the user
  *   confirms renaming the active profile; the caller persists via
  *   `SettingsRepository.renameProfile` against whichever profile is active at write time.
- * @param manualMode task 16 (AC7) — see this doc comment's "manualMode" section above.
+ * @param onTextInputVisibilityChange invoked `true` while [NamePromptDialog] (create/rename) is
+ *   showing its text field, `false` when it's dismissed. The shelf window is normally
+ *   `FLAG_NOT_FOCUSABLE` (it must never steal input focus from the game — see
+ *   `OverlayService.buildShelfLayoutParams`), which also means the IME never appears for any
+ *   `TextField` inside it (a window that can't take focus can't take keyboard focus either). The
+ *   caller ([com.peteybytes.sliver.service.OverlayService]) uses this signal to briefly clear
+ *   `FLAG_NOT_FOCUSABLE` on the shelf window for exactly the lifetime of the name-prompt modal, so
+ *   the field can actually be typed into (ADR-0004's "IME/focus handling... intentionally not
+ *   reproduced" gap).
  * @param isLandscape task P6 (AC13): the device's current orientation, read once by the caller
  *   ([com.peteybytes.sliver.service.OverlayService]) at shelf-open time — see [ShelfPanel]'s
  *   matching parameter doc comment for the full "why read-once, not live" reasoning. Drives
@@ -121,7 +121,7 @@ fun ShelfMappingTab(
     onSwitchProfile: (String) -> Unit = {},
     onCreateProfile: (String) -> Unit = {},
     onRenameActiveProfile: (String) -> Unit = {},
-    manualMode: Boolean = false,
+    onTextInputVisibilityChange: (Boolean) -> Unit = {},
     isLandscape: Boolean = false,
 ) {
     val activeProfile = profilesState.profiles.firstOrNull { it.id == profilesState.activeProfileId }
@@ -138,18 +138,6 @@ fun ShelfMappingTab(
             .padding(horizontal = 13.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(11.dp),
     ) {
-        if (manualMode) {
-            ShelfCard {
-                Text(
-                    text = "Manual-show mode: Accessibility is off, so mapping is unavailable " +
-                        "here. Enable Accessibility in Sliver's setup screen to unlock mapping " +
-                        "once it ships.",
-                    style = SansSmall,
-                    color = InkFaint,
-                )
-            }
-        }
-
         MappingToggleRow(enabled = mappingEnabled, onEnabledChange = onMappingEnabledChange)
 
         KeyAdapterButton(onClick = onKeyAdapterClick)
@@ -187,6 +175,7 @@ fun ShelfMappingTab(
                 onCreateProfile(ProfileNaming.normalize(name))
                 showNewProfileDialog = false
             },
+            onTextInputVisibilityChange = onTextInputVisibilityChange,
         )
     }
 
@@ -203,6 +192,7 @@ fun ShelfMappingTab(
                 onRenameActiveProfile(ProfileNaming.normalize(name))
                 showRenameDialog = false
             },
+            onTextInputVisibilityChange = onTextInputVisibilityChange,
         )
     }
 }
@@ -255,9 +245,8 @@ private fun KeyAdapterButton(onClick: () -> Unit) {
 /**
  * In-drawer profile selector: active profile name (tap to open [SwitchProfileDialog]) plus
  * "Rename" and "+ New profile" text actions. Per this task's brief, a small drawer panel calls for
- * a simple list/menu rather than a full picker screen — modeled on `WatchedAppsScreen`'s
- * `InstalledAppPickerDialog` (an [AlertDialog] with a scrollable list), not a separate navigation
- * destination.
+ * a simple list/menu rather than a full picker screen — a [ShelfModal] with a scrollable list
+ * (see [SwitchProfileDialog] below), not a separate navigation destination.
  */
 @Composable
 private fun ProfileSelectorCard(
@@ -309,8 +298,7 @@ private fun TextActionLabel(text: String, onClick: () -> Unit) {
  * dispatch entirely (task P5's `TapDispatchResolver.placementForOrientation` null-check). This
  * card surfaces that same null-check as a visible "remap for this orientation" hint so the user
  * understands *why* a mapped button they pressed did nothing: the label is dimmed to [InkFaint]
- * (this project's existing muted/inactive treatment, e.g. [ShelfMappingTab]'s manualMode
- * explainer) and a small [Amber] caption line names the missing orientation — [Amber] is this
+ * (this project's existing muted/inactive treatment) and a small [Amber] caption line names the missing orientation — [Amber] is this
  * project's existing "needs attention" warning token (`MetricBand.Elevated`, see
  * `ui/theme/MetricBand.kt`), reused here rather than inventing a new color, matching AC13's
  * "suspended... with the hint shown" wording without being as alarming as [Rose]'s
@@ -338,7 +326,7 @@ private fun TargetsListCard(targets: List<Target>, isLandscape: Boolean) {
                                 .fillMaxWidth()
                                 .padding(vertical = 1.dp)
                                 .height(1.dp)
-                                .background(Seam.copy(alpha = 0.5f)),
+                                .background(DrawerDivider.copy(alpha = 0.5f)),
                         )
                     }
                     TargetRow(target = target, isLandscape = isLandscape)
@@ -382,8 +370,12 @@ private fun TargetRow(target: Target, isLandscape: Boolean) {
 /**
  * Switch-profile dialog: a plain scrollable list of every profile (the active one marked, tapping
  * a *different* one switches and dismisses immediately — see [ShelfMappingTab]'s [onSwitchProfile]
- * doc comment for the AC11 "instant swap" contract). Modeled directly on `WatchedAppsScreen`'s
- * `InstalledAppPickerDialog`.
+ * doc comment for the AC11 "instant swap" contract).
+ *
+ * Hosted via [ShelfModal] (ADR-0004), not `androidx.compose.material3.AlertDialog`, which crashes
+ * the instant it shows from the `Service`-hosted overlay window. The behavior is unchanged: the
+ * same scrollable profile list, the same active marker, the same instant tap-to-switch, and the
+ * same tap-outside/Close to dismiss (previously `AlertDialog`'s outside-tap + Close button).
  */
 @Composable
 private fun SwitchProfileDialog(
@@ -392,10 +384,9 @@ private fun SwitchProfileDialog(
     onDismiss: () -> Unit,
     onPick: (String) -> Unit,
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(text = "Switch profile", style = SansBody, color = Ink) },
-        text = {
+    ShelfModal(onDismiss = onDismiss) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(text = "Switch profile", style = SansBody, color = Ink)
             LazyColumn(
                 modifier = Modifier.height(240.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -417,13 +408,14 @@ private fun SwitchProfileDialog(
                     }
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(text = "Close", color = Ink)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                TextActionLabel(text = "Close", onClick = onDismiss)
             }
-        },
-    )
+        }
+    }
 }
 
 /**
@@ -434,6 +426,16 @@ private fun SwitchProfileDialog(
  * (blank, or a case-insensitive duplicate of an existing profile name), per this task's "minimal
  * validation — non-empty; don't over-engineer duplicate-name handling beyond a reasonable minimal
  * check" brief.
+ *
+ * IME visibility fix: the shelf window this dialog is hosted in is `FLAG_NOT_FOCUSABLE`, so the
+ * keyboard never appeared for [OutlinedTextField] even though the field itself rendered fine (see
+ * [onTextInputVisibilityChange]'s doc comment on [ShelfMappingTab]). A [DisposableEffect] reports
+ * this dialog's shown/hidden lifecycle through that callback so the caller can make the window
+ * focusable for exactly as long as this composable is in the tree, and a short-delayed
+ * [LaunchedEffect] then requests focus on the field and explicitly asks the IME to show — the
+ * delay gives the window manager time to actually hand keyboard focus to the now-focusable window
+ * before Compose asks it to show the keyboard (requesting immediately after the flag change is
+ * flaky: the window hasn't finished gaining focus yet).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -444,46 +446,69 @@ private fun NamePromptDialog(
     existingProfiles: List<Profile>,
     onDismiss: () -> Unit,
     onConfirm: (String) -> Unit,
+    onTextInputVisibilityChange: (Boolean) -> Unit = {},
 ) {
     var text by remember { mutableStateOf(initialName) }
     val isValid = ProfileNaming.isValidNewName(existingProfiles, text)
+    val focusRequester = remember { FocusRequester() }
+    val keyboardController = LocalSoftwareKeyboardController.current
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(text = title, style = SansBody, color = Ink) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                OutlinedTextField(
-                    value = text,
-                    onValueChange = { text = it },
-                    singleLine = true,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = Ink,
-                        unfocusedTextColor = Ink,
-                        focusedBorderColor = Spectral,
-                        unfocusedBorderColor = Seam,
-                    ),
+    DisposableEffect(Unit) {
+        onTextInputVisibilityChange(true)
+        onDispose { onTextInputVisibilityChange(false) }
+    }
+
+    LaunchedEffect(Unit) {
+        // See this composable's doc comment: the shelf window needs a moment to actually become
+        // focusable before requesting field focus / showing the IME does anything.
+        delay(150)
+        focusRequester.requestFocus()
+        keyboardController?.show()
+    }
+
+    // Hosted via ShelfModal (ADR-0004), not AlertDialog. Behavior preserved exactly: the same
+    // prefilled single-line field, the same live [ProfileNaming.isValidNewName] validation, the
+    // same disabled confirm (the confirm label is dimmed and inert while invalid) and the same
+    // inline error line while the current input is non-empty but invalid.
+    ShelfModal(onDismiss = onDismiss) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(text = title, style = SansBody, color = Ink)
+            OutlinedTextField(
+                value = text,
+                onValueChange = { text = it },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .focusRequester(focusRequester),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = Ink,
+                    unfocusedTextColor = Ink,
+                    focusedBorderColor = Spectral,
+                    unfocusedBorderColor = Seam,
+                ),
+            )
+            if (!isValid && text.isNotEmpty()) {
+                Text(
+                    text = "Enter a name that isn't blank or already in use.",
+                    style = SansSmall,
+                    color = InkFaint,
                 )
-                if (!isValid && text.isNotEmpty()) {
-                    Text(
-                        text = "Enter a name that isn't blank or already in use.",
-                        style = SansSmall,
-                        color = InkFaint,
-                    )
-                }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = { onConfirm(text) }, enabled = isValid) {
-                Text(text = confirmLabel, color = if (isValid) Spectral else InkFaint)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(18.dp, Alignment.End),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TextActionLabel(text = "Cancel", onClick = onDismiss)
+                Text(
+                    text = confirmLabel,
+                    style = SansSmall,
+                    color = if (isValid) Spectral else InkFaint,
+                    modifier = Modifier.shelfTappable(enabled = isValid) { onConfirm(text) },
+                )
             }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(text = "Cancel", color = Ink)
-            }
-        },
-    )
+        }
+    }
 }
 
 /**

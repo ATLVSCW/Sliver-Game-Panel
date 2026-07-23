@@ -9,7 +9,7 @@ import java.io.OutputStream
 
 /**
  * DataStore [Serializer] for [Settings], wiring kotlinx.serialization JSON encoding into
- * DataStore's typed-file persistence. See package-level note in [WatchedAppsSerializer] for the
+ * DataStore's typed-file persistence. See package-level note in [ProfilesStateSerializer] for the
  * wire-format rationale (shared by both serializers).
  *
  * [defaultValue] is what DataStore returns when the backing file doesn't exist yet (first read) -
@@ -32,42 +32,8 @@ object SettingsSerializer : Serializer<Settings> {
 }
 
 /**
- * DataStore [Serializer] for [WatchedApps].
- *
- * Wire-format choice: kotlinx.serialization JSON (via the already-present
- * `kotlinx-serialization-json` dependency), not Google's protoc/`.proto`-schema "Proto DataStore"
- * codegen artifact, and not Preferences DataStore or Room. This satisfies the plan's binding
- * constraint ("Proto DataStore backed by kotlinx.serialization", "no SQLite/Room") using the
- * DataStore `Serializer<T>` extension point directly: `@Serializable` data classes encoded to
- * bytes and written atomically by DataStore's file-based `DataStoreFactory`. JSON was chosen over
- * ProtoBuf because it needs no extra dependency, is trivial to inspect/debug (plain text on disk),
- * and the data volume here (a handful of settings fields + a small package-name set) has no
- * performance profile where a binary format would matter.
- *
- * [defaultValue] is what DataStore returns on first read when the backing file doesn't exist yet
- * - this is the seeding mechanism for the default emulator package list (see
- * [WatchedApps.DEFAULT_PACKAGES]), per the task's instruction to seed via `defaultValue` rather
- * than a one-time migration hack.
- */
-object WatchedAppsSerializer : Serializer<WatchedApps> {
-    override val defaultValue: WatchedApps = WatchedApps()
-
-    override suspend fun readFrom(input: InputStream): WatchedApps {
-        return try {
-            Json.decodeFromString(WatchedApps.serializer(), input.readBytes().decodeToString())
-        } catch (e: SerializationException) {
-            throw CorruptionException("Unable to parse WatchedApps JSON", e)
-        }
-    }
-
-    override suspend fun writeTo(t: WatchedApps, output: OutputStream) {
-        output.write(Json.encodeToString(WatchedApps.serializer(), t).encodeToByteArray())
-    }
-}
-
-/**
  * DataStore [Serializer] for [ProfilesState] (Mapping / Phase 2, task P1). Same wire-format
- * rationale as [WatchedAppsSerializer] (kotlinx.serialization JSON, not Proto DataStore codegen /
+ * rationale as [SettingsSerializer] (kotlinx.serialization JSON, not Proto DataStore codegen /
  * Room / SQLite).
  *
  * [defaultValue] is what DataStore returns on first read when `profiles.json` doesn't exist yet -

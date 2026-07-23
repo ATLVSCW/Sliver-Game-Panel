@@ -12,8 +12,7 @@ import org.junit.Test
  * [tempFraction]/[fpsFraction] (bar-fill math), and [shelfTelemetryFrom] (the full
  * [TelemetrySnapshot] + fps -> [ShelfTelemetry] mapping). None of these touch Compose or Android
  * framework types, matching this codebase's existing pattern of isolating pure math from framework
- * glue (see [com.peteybytes.sliver.telemetry.cpuPercentFromStatLines]/
- * [com.peteybytes.sliver.telemetry.ramPercentOf] for the precedent this follows).
+ * glue (see [com.peteybytes.sliver.telemetry.ramPercentOf] for the precedent this follows).
  */
 class ShelfTelemetryRailTest {
 
@@ -93,7 +92,6 @@ class ShelfTelemetryRailTest {
             cpuTempCelsius = 41.5f,
             gpuTempCelsius = 58.0f,
             batteryTempCelsius = 68.0f,
-            cpuPercent = 27f,
             ramUsedBytes = 5_690_000_000L, // ~5.3 GB
             ramTotalBytes = 12_884_901_888L, // exactly 12 GiB
             ramPercent = 44f,
@@ -113,9 +111,6 @@ class ShelfTelemetryRailTest {
         assertEquals(68.0f, telemetry.battTempC.value)
         assertEquals(MetricBand.Critical, telemetry.battTempC.band)
 
-        assertEquals(27f, telemetry.cpuLoadPct.value)
-        assertEquals(MetricBand.Normal, telemetry.cpuLoadPct.band)
-
         assertEquals(44f, telemetry.ramUsedPct.value)
         assertEquals(MetricBand.Normal, telemetry.ramUsedPct.band)
 
@@ -124,12 +119,11 @@ class ShelfTelemetryRailTest {
     }
 
     @Test
-    fun `shelfTelemetryFrom propagates a null cpuPercent as n-a rather than a fabricated number`() {
+    fun `shelfTelemetryFrom propagates a null cpuTempCelsius as n-a rather than a fabricated number`() {
         val snapshot = TelemetrySnapshot(
             cpuTempCelsius = null,
             gpuTempCelsius = null,
             batteryTempCelsius = 0f,
-            cpuPercent = null,
             ramUsedBytes = 0L,
             ramTotalBytes = 0L,
             ramPercent = 0f,
@@ -139,17 +133,14 @@ class ShelfTelemetryRailTest {
 
         assertNull(telemetry.cpuTempC.value)
         assertNull(telemetry.gpuTempC.value)
-        assertNull(telemetry.cpuLoadPct.value)
-        assertEquals(MetricBand.Normal, telemetry.cpuLoadPct.band)
     }
 
     @Test
-    fun `shelfTelemetryFrom classifies high CPU and RAM load into elevated-critical bands`() {
+    fun `shelfTelemetryFrom classifies high RAM load into a critical band`() {
         val snapshot = TelemetrySnapshot(
             cpuTempCelsius = 30f,
             gpuTempCelsius = 30f,
             batteryTempCelsius = 30f,
-            cpuPercent = 80f,
             ramUsedBytes = 90L,
             ramTotalBytes = 100L,
             ramPercent = 92f,
@@ -157,7 +148,6 @@ class ShelfTelemetryRailTest {
 
         val telemetry = shelfTelemetryFrom(snapshot, fpsEstimate = 60f)
 
-        assertEquals(MetricBand.Elevated, telemetry.cpuLoadPct.band)
         assertEquals(MetricBand.Critical, telemetry.ramUsedPct.band)
     }
 }

@@ -24,32 +24,30 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import com.peteybytes.sliver.data.model.ShelfSizingMode
 import com.peteybytes.sliver.data.model.SliverStyle
+import com.peteybytes.sliver.ui.theme.DrawerDivider
 import com.peteybytes.sliver.ui.theme.Ink
 import com.peteybytes.sliver.ui.theme.InkFaint
 import com.peteybytes.sliver.ui.theme.MetricHero
 import com.peteybytes.sliver.ui.theme.MetricValue
 import com.peteybytes.sliver.ui.theme.MonoCaption
 import com.peteybytes.sliver.ui.theme.MonoLabel
-import com.peteybytes.sliver.ui.theme.SansBody
-import com.peteybytes.sliver.ui.theme.SansSmall
 import com.peteybytes.sliver.ui.theme.Seam
 import com.peteybytes.sliver.ui.theme.Spectral
-import com.peteybytes.sliver.ui.theme.VioletRich
 import com.peteybytes.sliver.ui.theme.color
 
 /**
  * The Stats tab's body (task 10 layout; task 13 wires live data; task 14 wires the alert row): the
  * full labeled-bar version of the rail's metrics, per `drawer-stats-mockup.html`'s `.body` (FPS
- * hero row + `.stat` rows for CPU/GPU/Batt temp, CPU load, RAM, then the `.row-alert` temp-alert
- * toggle). Consumes the same [ShelfTelemetry] snapshot as [ShelfTelemetryRail] (built once by the
- * caller via [shelfTelemetryFrom]) so the rail and this tab never show two different readings for
- * the same underlying metric.
+ * hero row + `.stat` rows for CPU/GPU/Batt temp, RAM, then the `.row-alert` temp-alert toggle — CPU
+ * load % was removed per the toggle-revamp spec; CPU *temp* is unaffected). Consumes the same
+ * [ShelfTelemetry] snapshot as [ShelfTelemetryRail] (built once by the caller via
+ * [shelfTelemetryFrom]) so the rail and this tab never show two different readings for the same
+ * underlying metric.
  *
  * **Temp-alert row (task 14):** task 10 deliberately left the mockup's `.row-alert` ("Temp alert ·
  * Pulse sliver above 65 °C") out of this tab, since task 10's scope was layout/placeholder-values
@@ -61,33 +59,11 @@ import com.peteybytes.sliver.ui.theme.color
  * *only* surface in the app where this setting can be changed at all (no separate settings screen
  * exists), so a display-only value would leave the setting effectively unreachable.
  *
- * **Clear cache row (task 15):** `drawer-open-mockup.html`'s `.big-btn` "Clear cache" element
- * (icon "⌫" + "Clear cache" title + "Opens storage · closes drawer" subtitle) literally lives in
- * that mockup's **Mapping** tab body, alongside "Key adapter" and the mapped-targets list.
- * Deliberately placed here (Stats tab) instead, not in the Mapping tab ([ShelfMappingTab]):
- * "Clear cache" (AC6) is a core v1 feature with no dependency on Mapping/Phase-2. At the time this
- * decision was made (task 15), the Mapping tab was still a placeholder pending the P0 spike (task
- * 10's own scope note) — wiring a real, working action button underneath a tab whose whole content
- * was "Mapping — Phase 2, gated behind the P0 spike" text would either have required partially
- * un-stubbing that tab (out of task 15's scope) or shipped a button no one could reach until Phase
- * 2 shipped. The Stats tab was the only currently-real, currently-reachable surface, matching task
- * 14's identical precedent (the temp-alert row was likewise built into Stats rather than left where
- * its mockup screenshot happened to show it). Task P2 has since built the real Mapping tab, but
- * "Clear cache" was never moved back — it stays here; see [ShelfMappingTab]'s own doc comment for
- * what that tab covers instead.
- *
  * @param telemetry the live snapshot to render (see [ShelfTelemetryRail]'s matching doc comment).
  * @param tempAlertEnabled current `Settings.tempAlertEnabled`.
  * @param tempAlertThresholdCelsius current `Settings.tempAlertThresholdCelsius`.
  * @param onTempAlertEnabledChange invoked on toggle tap; caller persists via `SettingsRepository`.
  * @param onTempAlertThresholdChange invoked on stepper tap with the new (already-clamped) value.
- * @param cacheSizeText already-formatted cache-size subtitle (`CacheAssist.formatCacheSize`),
- *   resolved by the caller only when Usage Access is granted (task 15); `null` falls back to the
- *   mockup's own static subtitle copy ("Opens storage · closes drawer") — covers both "Usage
- *   Access not granted" and "no foreground package known yet" without the button itself ever being
- *   gated on either.
- * @param onClearCacheClick invoked on tap; the caller (`OverlayService`) closes the drawer and
- *   launches the `ACTION_APPLICATION_DETAILS_SETTINGS` deep-link for the current foreground app.
  *
  * **Display section (task 21):** three more spec-mandated settings — `Settings.sliverStyle`,
  * `Settings.opacityWhenIdle`, `Settings.shelfSizingMode` — had a working data model and
@@ -118,8 +94,6 @@ fun ShelfStatsTab(
     tempAlertThresholdCelsius: Float = 45.0f,
     onTempAlertEnabledChange: (Boolean) -> Unit = {},
     onTempAlertThresholdChange: (Float) -> Unit = {},
-    cacheSizeText: String? = null,
-    onClearCacheClick: () -> Unit = {},
     sliverStyle: SliverStyle = SliverStyle.THIN_LINE,
     onSliverStyleChange: (SliverStyle) -> Unit = {},
     opacityWhenIdle: Float = 1.0f,
@@ -157,13 +131,6 @@ fun ShelfStatsTab(
             color = telemetry.battTempC.band.color(),
         )
         StatBarRow(
-            label = "CPU load",
-            valueText = formatTelemetryValue(telemetry.cpuLoadPct.value, decimals = 0),
-            unitText = " %",
-            fraction = (telemetry.cpuLoadPct.value ?: 0f) / 100f,
-            color = telemetry.cpuLoadPct.band.color(),
-        )
-        StatBarRow(
             label = "RAM",
             valueText = "%.1f".format(telemetry.ramUsedGb),
             unitText = " / ${telemetry.ramTotalGb.toInt()} GB",
@@ -190,7 +157,6 @@ fun ShelfStatsTab(
             mode = shelfSizingMode,
             onModeChange = onShelfSizingModeChange,
         )
-        ClearCacheButton(cacheSizeText = cacheSizeText, onClick = onClearCacheClick)
     }
 }
 
@@ -351,7 +317,7 @@ private fun StatBarRow(
                     .fillMaxWidth()
                     .height(5.dp)
                     .clip(RoundedCornerShape(3.dp))
-                    .background(Seam.copy(alpha = 0.45f)),
+                    .background(DrawerDivider.copy(alpha = 0.45f)),
             ) {
                 Box(
                     modifier = Modifier
@@ -462,65 +428,3 @@ private fun StepperButton(symbol: String, onClick: () -> Unit) {
     }
 }
 
-/**
- * "Clear cache" action row (task 15), matching `drawer-open-mockup.html`'s `.big-btn` element:
- * `display:flex;gap:10px` icon-swatch + title/subtitle stack, `background:rgba(255,255,255,.55)`,
- * `border:1px solid var(--seam)`, `border-radius:12px`, `padding:10px 11px` — reproduced here as
- * `Color.White.copy(alpha = 0.55f)` / `Seam` border / `RoundedCornerShape(12.dp)` /
- * `padding(horizontal = 11.dp, vertical = 10.dp)` (all dimensionally exact). The icon swatch
- * mirrors `.big-btn .ic` (`31x31dp`, `9dp` corner radius, spectral-tinted gradient fill + 1dp
- * spectral-alpha border) with the mockup's own "⌫" glyph. Title uses [SansBody] (matching
- * `.big-btn .t b`'s `12px/600 sans`) and the subtitle uses [SansSmall] (matching `.big-btn .t
- * small`'s `9.5px sans`) — the same two type tokens `ShelfPanel.kt`'s `.row-toggle`-equivalent rows
- * already reuse elsewhere in this codebase, no new ad-hoc styles introduced.
- *
- * See [ShelfStatsTab]'s top doc comment for why this lives in the Stats tab rather than reproducing
- * the mockup's literal Mapping-tab placement, and [cacheSizeText]'s own doc comment (on the
- * [ShelfStatsTab] parameter) for the Usage-Access-gated size-display contract.
- */
-@Composable
-private fun ClearCacheButton(cacheSizeText: String?, onClick: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(Color.White.copy(alpha = 0.55f))
-            .border(width = 1.dp, color = Seam, shape = RoundedCornerShape(12.dp))
-            .pointerInput(onClick) {
-                awaitEachGesture {
-                    awaitFirstDown()
-                    val up = waitForUpOrCancellation()
-                    if (up != null) onClick()
-                }
-            }
-            .padding(horizontal = 11.dp, vertical = 10.dp),
-    ) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(31.dp)
-                    .clip(RoundedCornerShape(9.dp))
-                    .background(
-                        Brush.linearGradient(
-                            colors = listOf(Spectral.copy(alpha = 0.16f), VioletRich.copy(alpha = 0.10f)),
-                        ),
-                    )
-                    .border(width = 1.dp, color = Spectral.copy(alpha = 0.35f), shape = RoundedCornerShape(9.dp)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(text = "⌫", style = MonoLabel, color = Ink)
-            }
-            Column {
-                Text(text = "Clear cache", style = SansBody, color = Ink)
-                Text(
-                    text = cacheSizeText ?: "Opens storage · closes drawer",
-                    style = SansSmall,
-                    color = InkFaint,
-                )
-            }
-        }
-    }
-}
