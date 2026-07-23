@@ -34,10 +34,8 @@ data class KeyCaptureDecision(
 /**
  * Pure, Android-framework-free controller key-capture decision logic (ADR-0003), extracted out of
  * [SliverAccessibilityService] specifically so it can be exercised by plain-JVM unit tests
- * (`KeyCaptureResolverTest`) — exactly the same pattern [ForegroundTransitionResolver] follows for
- * the foreground-detection half of the service. The real `onKeyEvent` override is a thin adapter
- * that reads `event.keyCode`/`event.action` off the framework [KeyEvent] and hands the primitives
- * here.
+ * (`KeyCaptureResolverTest`). The real `onKeyEvent` override is a thin adapter that reads
+ * `event.keyCode`/`event.action` off the framework [KeyEvent] and hands the primitives here.
  *
  * ## What it will and won't ever consume (the resolver's contract)
  *
@@ -87,7 +85,7 @@ data class KeyCaptureDecision(
  * [onKeyEvent] for why the editor-open case matters.
  *
  * Not thread-safe by design — [SliverAccessibilityService] only ever calls this from the single
- * key-event-dispatch thread, mirroring [ForegroundTransitionResolver]. No synchronization is added.
+ * key-event-dispatch thread. No synchronization is added.
  */
 class KeyCaptureResolver {
 

@@ -31,7 +31,6 @@ import com.peteybytes.sliver.data.model.Settings
 import com.peteybytes.sliver.data.model.ShelfSizingMode
 import com.peteybytes.sliver.data.model.ShelfTab
 import com.peteybytes.sliver.data.model.SliverStyle
-import com.peteybytes.sliver.cache.CacheAssist
 import com.peteybytes.sliver.foreground.AppState
 import com.peteybytes.sliver.foreground.TapFlashEvent
 import com.peteybytes.sliver.overlay.SHELF_PANEL_WIDTH_DP
@@ -52,7 +51,6 @@ import com.peteybytes.sliver.overlay.TempAlertMath
 import com.peteybytes.sliver.overlay.shelfTelemetryFrom
 import com.peteybytes.sliver.telemetry.FpsEstimator
 import com.peteybytes.sliver.telemetry.TelemetrySampler
-import com.peteybytes.sliver.ui.config.isUsageAccessGranted
 import com.peteybytes.sliver.ui.theme.SliverTheme
 import com.peteybytes.sliver.ui.theme.reducedMotionActive
 import kotlinx.coroutines.CoroutineScope
@@ -68,12 +66,14 @@ import kotlinx.coroutines.launch
  *
  * ## When it runs
  *
- * [SliverAccessibilityService] starts this service (via `startForegroundService`) when a watched
- * app enters the foreground and stops it (`stopService`) when the foreground leaves all watched
- * apps. So the whole *existence* of a running `OverlayService` instance already means "a watched
- * app is foreground" — this service does not re-derive that. It only needs the current package
- * *name* (from [AppState.currentForegroundPackage]) for the foreground notification text (and,
- * later, the info-style header / shelf header). Show == service created; hide == service destroyed.
+ * The QS tile ([com.peteybytes.sliver.tile.SliverTileService]) is the sole starter/stopper of this
+ * service (toggle-revamp task 1/2) — it starts this service on tap-to-show and stops it on
+ * tap-to-hide via `OverlayServiceState.isRunning`. `SliverAccessibilityService` used to also
+ * start/stop this service on watched-app foreground/background transitions; that job was removed
+ * entirely in toggle-revamp task 2 (see `CONTEXT.md`'s "Accessibility service" entry and
+ * `specs/sliver-toggle-revamp/plan.md`), so nothing here tracks a foreground package anymore — the
+ * shelf header and foreground-service notification both show a static "Sliver" label. Show ==
+ * service created; hide == service destroyed.
  *
  * ## Foreground-service type
  *
@@ -131,35 +131,6 @@ class OverlayService : Service() {
      * [SliverStyle.INFO_STYLE]'s live FPS digit.
      */
     private val fpsEstimator = FpsEstimator()
-
-    /**
-     * Current foreground watched-app package, mirrored from [AppState] for the notification text.
-     * Backed by Compose state so recomposition could later pick it up (info-style header, etc.).
-     */
-    private var foregroundPackage by mutableStateOf<String?>(null)
-
-    // ---- Task 16: manual-show mode (QS tile + notification action, AC7) ----
-    //
-    // Normal path (task 6): SliverAccessibilityService starts this service with a plain,
-    // extra-less Intent on watched-app enter. Fallback path (task 16): SliverTileService or
-    // ManualShowNotifier's notification action starts it with EXTRA_MANUAL_MODE = true, for use
-    // when accessibility is denied (so the normal path can never fire) or whenever the user just
-    // wants to force-show the sliver. See ShelfPanel's `manualMode` param / ShelfMappingTab
-    // for where this flag surfaces as an explainer.
-    //
-    // Read-timing note: unlike every other per-session field above (foregroundPackage, dockSide,
-    // style, ...), this one is NOT derived in onCreate — Service.onCreate() receives no Intent at
-    // all in the Android lifecycle, only onStartCommand(intent, ...) does. onStartCommand always
-    // runs once immediately after onCreate for a freshly-started instance (and again, redundantly,
-    // if the OS or a caller re-delivers a start while already running — see onStartCommand's own
-    // doc comment), so by the time a user could possibly interact with the sliver/shelf (which
-    // requires the window to already be on screen), this field already holds the correct,
-    // freshly-derived value from the most recent start Intent. Deliberately re-derived (not merged
-    // with the previous value) on every onStartCommand call: if a normal accessibility-triggered
-    // start Intent arrives on an already-manually-shown instance (a watched app just entered
-    // foreground while the manual sliver was up), the instance correctly flips back to
-    // non-manual/normal mode — the accessibility-driven reason is now the live, correct one.
-    private var manualMode: Boolean = false
 
     // ---- Task 8: drag/reposition/edge-switch live state ----
     //
@@ -319,20 +290,6 @@ class OverlayService : Service() {
     // height change) than this task's "add the missing write path" scope — the review's own verify
     // line only asks that it "changes drawer height", not that it does so without a close/reopen.
 
-    // ---- Task 15: cache assist ----
-    //
-    // "Clear cache" (AC6) reads the current foreground watched package at *tap* time (not
-    // shelf-open time) via `foregroundPackage` — the same field this class already keeps mirrored
-    // from `AppState.currentForegroundPackage` for the notification text — so the deep-link always
-    // targets whichever app is actually foreground right now. Cache-*size display*, by contrast, is
-    // resolved once per `addShelfWindow()` call (same read-once-per-open pattern as
-    // `resolveEmulatorLabel`, task 10): `StorageStatsManager.queryStatsForPackage` is a heavier
-    // synchronous I/O call than this service's usual ~1-2s telemetry poll cadence is meant for (see
-    // `telemetrySampler`'s own doc comment), and the cache size has no reason to change live while
-    // one drawer-open session is in progress, so polling it on every telemetry tick would be pure
-    // waste. See `CacheAssist`'s own class doc comment for the Usage-Access gating and
-    // Intent-construction contract.
-
     // ---- Task P2: Mapping tab ----
     //
     // `settingsRepository.profilesState` (task P1) is collected LIVE inside `addShelfWindow`'s
@@ -361,8 +318,7 @@ class OverlayService : Service() {
         telemetrySampler = TelemetrySampler(this)
         OverlayServiceState.onServiceCreated()
 
-        foregroundPackage = AppState.currentForegroundPackage.value
-        startAsForeground(foregroundPackage)
+        startAsForeground()
 
         // AndroidUiDispatcher.Main (not Dispatchers.Main.immediate) — it's a main-thread dispatcher
         // *combined with* a MonotonicFrameClock (Choreographer-driven), which animateShelfOpen/
@@ -372,17 +328,6 @@ class OverlayService : Service() {
         // implicitly (cf. OverlayLifecycleOwner's doc comment on why nothing here has a host).
         val scope = CoroutineScope(SupervisorJob() + AndroidUiDispatcher.Main)
         serviceScope = scope
-
-        // Keep the notification text (and future info-style header) in sync with the foreground app
-        // while this instance lives. The accessibility service still owns start/stop.
-        scope.launch {
-            AppState.currentForegroundPackage.collect { pkg ->
-                if (pkg != null && pkg != foregroundPackage) {
-                    foregroundPackage = pkg
-                    updateNotification(pkg)
-                }
-            }
-        }
 
         // Task P5: render a spectral-violet confirmation flash whenever the accessibility service
         // dispatches a bound-press tap. It emits a TapFlashEvent (screen px) only when the flash
@@ -399,14 +344,9 @@ class OverlayService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         // Foreground promotion + window attach happen in onCreate. If the OS re-delivers a start
         // (it shouldn't, given START_NOT_STICKY and the accessibility-service-driven lifecycle) —
-        // or a tile/notification tap starts an already-running instance — ensure we're still
-        // foreground and the window is present.
+        // or a tile tap starts an already-running instance — ensure we're still foreground and the
+        // window is present.
         Log.d(TAG, "onStartCommand")
-        // Task 16: re-derive manualMode fresh from this call's Intent every time — see this
-        // class's "Task 16: manual-show mode" field doc comment for why this is deliberately not
-        // merged with the previous value.
-        manualMode = intent?.getBooleanExtra(EXTRA_MANUAL_MODE, false) ?: false
-        OverlayServiceState.updateManualMode(manualMode)
         if (sliverView == null) addSliverWindow()
         return START_NOT_STICKY
     }
@@ -821,37 +761,6 @@ class OverlayService : Service() {
     }
 
     /**
-     * User tapped the Stats tab's "Clear cache" row (task 15, AC6): close the drawer, then
-     * deep-link to `ACTION_APPLICATION_DETAILS_SETTINGS` for whatever package is foreground *right
-     * now* ([foregroundPackage] — see this class's "Task 15: cache assist" doc section for why this
-     * is read at tap time rather than reusing the value cached at shelf-open time, though in
-     * practice they're the same value: the shelf can only be open while a watched app is
-     * foreground, per [SliverAccessibilityService]/[AppState]'s invariant).
-     *
-     * The drawer is closed unconditionally first — a harmless, always-correct UI action regardless
-     * of whether the deep-link itself can proceed. [foregroundPackage] being `null` here should be
-     * unreachable in practice (the shelf only exists while a watched app is foreground), but is
-     * defended against explicitly rather than assumed impossible: it's logged and the method
-     * returns without crashing or attempting to launch a package-less intent.
-     *
-     * `startActivity` (not `startActivityForResult`/nothing Activity-specific — this is a `Service`)
-     * requires `Intent.FLAG_ACTIVITY_NEW_TASK`, already set by [CacheAssist.appInfoIntent]; without
-     * it Android throws `AndroidRuntimeException` when starting an activity from a non-Activity
-     * context. The launch itself is wrapped in [runCatching] since no system Settings activity is
-     * guaranteed to exist/resolve on every OEM build.
-     */
-    private fun onClearCacheClicked() {
-        val pkg = foregroundPackage
-        animateShelfClosed()
-        if (pkg == null) {
-            Log.w(TAG, "Clear cache tapped with no foreground package known — closing drawer only")
-            return
-        }
-        runCatching { startActivity(CacheAssist.appInfoIntent(pkg)) }
-            .onFailure { Log.e(TAG, "Failed to launch App Info settings for $pkg", it) }
-    }
-
-    /**
      * User flipped the Mapping tab's on/off toggle (task P2): persist via
      * [SettingsRepository.updateSettings], same transform-API pattern as
      * [onTempAlertEnabledChanged]. No local mirror field is needed for the same reason as that
@@ -1176,21 +1085,6 @@ class OverlayService : Service() {
     }
 
     /**
-     * Resolves [pkg] to a human-readable app label for the shelf header via
-     * `PackageManager.getApplicationInfo(pkg, 0).loadLabel(pm)` (task 10), with a graceful
-     * fallback chain: null package (state hasn't settled yet) or a `NameNotFoundException`/any
-     * other resolution failure both fall back to the raw package name if available, or the
-     * generic "Emulator" placeholder if not even that is available.
-     */
-    private fun resolveEmulatorLabel(pkg: String?): String {
-        if (pkg == null) return "Emulator"
-        val pm = packageManager
-        return runCatching {
-            pm.getApplicationInfo(pkg, 0).loadLabel(pm).toString()
-        }.getOrElse { pkg }
-    }
-
-    /**
      * Snap-open animation: ~300 ms decelerate ([FastOutSlowInEasing], Compose's standard
      * decelerate-style curve). Task 18 (AC9): when system reduced-motion is on, the ~300 ms slide is
      * disabled — the panel jumps straight to fully open (verify line: "reduced-motion disables
@@ -1255,8 +1149,8 @@ class OverlayService : Service() {
      *
      * Task 10: also reads `Settings.shelfSizingMode`/`Settings.lastTab` (synchronously, same
      * read-once-with-sane-defaults pattern as [addSliverWindow]) so [buildShelfLayoutParams] can
-     * branch on sizing mode and [ShelfPanel] opens on the last-active tab, and resolves the
-     * current foreground app's human-readable label for the header.
+     * branch on sizing mode and [ShelfPanel] opens on the last-active tab. The header label is a
+     * static "Sliver" string (toggle-revamp task 2) — nothing tracks a foreground package anymore.
      */
     private fun addShelfWindow() {
         if (isShelfWindowPresent) return
@@ -1271,7 +1165,9 @@ class OverlayService : Service() {
         currentShelfSizingMode = settings?.shelfSizingMode ?: ShelfSizingMode.FULL_HEIGHT
         currentLastTab = settings?.lastTab ?: ShelfTab.STATS
 
-        val emulatorLabel = resolveEmulatorLabel(foregroundPackage)
+        // Toggle-revamp task 2: no foreground package is tracked anymore (the tile is the sole
+        // starter/stopper), so the shelf header is a static label rather than a resolved app name.
+        val emulatorLabel = "Sliver"
         val initialSettingsForShelf = settings ?: Settings()
 
         // Task P6: read the current orientation once, here, the same read-once-per-shelf-open way
@@ -1297,26 +1193,14 @@ class OverlayService : Service() {
             kotlinx.coroutines.runBlocking { settingsRepository.currentProfilesState() }
         }.getOrNull() ?: ProfilesState()
 
-        // Task 15: resolve the Clear-cache subtitle once per shelf-open — see this class's "Task
-        // 15: cache assist" doc section. null (Usage Access not granted, no foreground package
-        // known, or the query itself failed) falls back to ShelfStatsTab's own default subtitle;
-        // the button's core deep-link function is never gated on any of this.
-        val cacheSizeText: String? = if (isUsageAccessGranted(this)) {
-            foregroundPackage?.let { pkg -> CacheAssist.formatCacheSize(CacheAssist.queryCacheBytes(this, pkg)) }
-        } else {
-            null
-        }
-
         val owner = OverlayLifecycleOwner()
         val composeView = ComposeView(this).apply {
             setContent {
                 SliverTheme {
                     // Task 13: collect both live telemetry StateFlows here, at the top of the
-                    // shelf's Compose tree — the same `collectAsState`-at-the-call-site pattern
-                    // already used elsewhere in this codebase (e.g. MainActivity's
-                    // `watchedApps.collectAsState`) — and combine them into one ShelfTelemetry
-                    // snapshot so ShelfPanel/ShelfTelemetryRail/ShelfStatsTab stay plain
-                    // "data in, UI out" composables with no Flow-collection of their own.
+                    // shelf's Compose tree, and combine them into one ShelfTelemetry snapshot so
+                    // ShelfPanel/ShelfTelemetryRail/ShelfStatsTab stay plain "data in, UI out"
+                    // composables with no Flow-collection of their own.
                     val snapshot by telemetrySampler.snapshots.collectAsState()
                     val fps by fpsEstimator.fpsEstimate.collectAsState()
                     // Task 14: live settings (not the once-read `settings` above), same reasoning
@@ -1342,16 +1226,6 @@ class OverlayService : Service() {
                         tempAlertThresholdCelsius = liveSettings.tempAlertThresholdCelsius,
                         onTempAlertEnabledChange = { enabled -> onTempAlertEnabledChanged(enabled) },
                         onTempAlertThresholdChange = { threshold -> onTempAlertThresholdChanged(threshold) },
-                        cacheSizeText = cacheSizeText,
-                        onClearCacheClick = { onClearCacheClicked() },
-                        // Task 16 (AC7): read once at shelf-open time, same pattern as
-                        // currentShelfSizingMode/currentLastTab above — manualMode itself is only
-                        // ever flipped by a fresh onStartCommand call, which (per that field's doc
-                        // comment) always happens before the user could possibly open the drawer,
-                        // so a read-once-per-open is equivalent to live here without needing a
-                        // StateFlow collector for a value that cannot change mid-session in
-                        // practice.
-                        manualMode = manualMode,
                         isLandscape = isLandscapeForShelf,
                         profilesState = liveProfilesState,
                         mappingEnabled = liveSettings.mappingEnabled,
@@ -1370,6 +1244,7 @@ class OverlayService : Service() {
                         shelfSizingMode = liveSettings.shelfSizingMode,
                         onShelfSizingModeChange = { mode -> onShelfSizingModeChanged(mode) },
                         onRenameActiveProfile = { name -> onRenameActiveProfileRequested(name) },
+                        onTextInputVisibilityChange = { visible -> setShelfWindowFocusable(visible) },
                     )
                 }
             }
@@ -1461,22 +1336,53 @@ class OverlayService : Service() {
         }
     }
 
+    /**
+     * Bug fix (`feedback.md`: "opens the textblock to edit the profile name but the keyboard does
+     * not show"): the shelf window is built `FLAG_NOT_FOCUSABLE` by [buildShelfLayoutParams] so it
+     * never steals input focus from the game — but a window that can't take input focus also can't
+     * take keyboard focus, so the IME silently never appears for [ShelfMappingTab]'s profile
+     * create/rename [OutlinedTextField], no matter what that composable does. `ShelfMappingTab`'s
+     * `onTextInputVisibilityChange` callback (wired through [ShelfPanel]) calls this with `true`
+     * for the lifetime of that name-prompt modal and `false` when it's dismissed, so the window is
+     * focusable for exactly as long as (and only as long as) the user might be typing into it —
+     * every other moment the shelf is open, it stays non-focusable exactly as before.
+     *
+     * No-op if the shelf window isn't currently up ([shelfWindowRoot] null): can't happen in
+     * practice (the modal can only be showing while the shelf window that hosts it exists), but
+     * guards against a stray late callback during teardown.
+     */
+    private fun setShelfWindowFocusable(focusable: Boolean) {
+        val view = shelfWindowRoot ?: return
+        val params = view.layoutParams as? WindowManager.LayoutParams ?: return
+        if (focusable) {
+            params.flags = params.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()
+            params.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE or
+                WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN
+        } else {
+            params.flags = params.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+            params.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_UNSPECIFIED
+        }
+        runCatching { windowManager.updateViewLayout(view, params) }
+            .onFailure { Log.w(TAG, "Failed to update shelf window focusability", it) }
+    }
+
     // ---- Foreground notification ----
 
-    private fun startAsForeground(pkg: String?) {
+    /**
+     * Toggle-revamp task 2: no foreground package is tracked anymore (the tile is the sole
+     * starter/stopper), so the notification text is a static "Sliver is active" label — there is
+     * no longer anything to update it with mid-session, so [updateNotification] (the old live
+     * per-package refresh) is gone too.
+     */
+    private fun startAsForeground() {
         ensureChannel()
-        val notification = buildNotification(pkg)
+        val notification = buildNotification()
         // API 34+ (target 36) requires the foreground-service type at startForeground time.
         startForeground(
             NOTIFICATION_ID,
             notification,
             ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE,
         )
-    }
-
-    private fun updateNotification(pkg: String?) {
-        val nm = getSystemService(NotificationManager::class.java)
-        nm.notify(NOTIFICATION_ID, buildNotification(pkg))
     }
 
     private fun ensureChannel() {
@@ -1496,16 +1402,14 @@ class OverlayService : Service() {
         }
     }
 
-    private fun buildNotification(pkg: String?): Notification {
-        val text = if (pkg != null) "Sliver is active over $pkg" else "Sliver is active"
-        return Notification.Builder(this, CHANNEL_ID)
+    private fun buildNotification(): Notification =
+        Notification.Builder(this, CHANNEL_ID)
             .setContentTitle("Sliver")
-            .setContentText(text)
+            .setContentText("Sliver is active")
             .setSmallIcon(android.R.drawable.ic_menu_view)
             .setOngoing(true)
             .setShowWhen(false)
             .build()
-    }
 
     // ---- Teardown ----
 
@@ -1573,22 +1477,11 @@ class OverlayService : Service() {
         private const val SHELF_SNAP_MILLIS = 300
 
         /**
-         * Boolean [Intent] extra (task 16, AC7): present and `true` on a start `Intent` means
-         * "show the sliver even though no watched app is foreground / accessibility may be
-         * denied" (tile/notification-triggered), as opposed to a plain accessibility-triggered
-         * start (task 6), which never sets this extra. See [manualMode]'s field doc comment for
-         * the full read-timing contract.
-         */
-        const val EXTRA_MANUAL_MODE = "manual_mode"
-
-        /**
-         * Builds the shared start [Intent] used by both
-         * [com.peteybytes.sliver.tile.SliverTileService] and [ManualShowNotifier]'s notification
-         * action (task 16) — a single source of truth for "how do you manually force-show the
-         * sliver", so the two entry points can never drift out of sync on the extra's key/value.
+         * Builds the start [Intent] used by [com.peteybytes.sliver.tile.SliverTileService] — the
+         * sole primary way to show the sliver (toggle-revamp task 1).
          */
         fun manualShowIntent(context: android.content.Context): Intent =
-            Intent(context, OverlayService::class.java).putExtra(EXTRA_MANUAL_MODE, true)
+            Intent(context, OverlayService::class.java)
 
         /** Plain stop [Intent] for this service, reused by [com.peteybytes.sliver.tile.SliverTileService]'s toggle-off path. */
         fun stopIntent(context: android.content.Context): Intent = Intent(context, OverlayService::class.java)

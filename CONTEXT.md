@@ -31,19 +31,25 @@ HTML mockups (`sliver-closed-mockup.html`, `drawer-open-mockup.html`,
   sliver's edge. "Shelf" and "drawer" are used interchangeably. Holds the telemetry rail, header,
   tabs, and controls.
 - **Telemetry rail** — the vertical strip down the drawer's game-facing (left) edge showing the
-  at-a-glance metrics (FPS, CPU/GPU/battery temp, CPU %, RAM %). Always visible while the drawer
-  is open regardless of active tab. The **Stats tab** is the full labeled-bar version of the same
-  metrics.
+  at-a-glance metrics (FPS, CPU/GPU/battery temp, RAM %). Always visible while the drawer is open
+  regardless of active tab. The **Stats tab** is the full labeled-bar version of the same metrics.
+  (CPU % was retired — see Stats section below.)
 
 ## Detection & lifecycle
 
-- **Watched app** — an app on the user's checklist (pre-seeded emulators + manual picks). When a
-  watched app is in the foreground, the overlay service runs and the sliver shows; otherwise it
-  stops (battery hygiene).
-- **Overlay service** — the foreground service that draws the sliver/shelf. Runs only while a
-  watched app is foreground.
-- **Accessibility service** — has exactly two jobs: (a) report foreground package changes to
-  trigger show/hide, (b) dispatch tap gestures for button mapping. No other data collected.
+- **Sliver toggle** — the sole activation mechanism (per `specs/sliver-toggle-revamp/spec.md`): a
+  quick-settings tile the user taps to turn Sliver on/off, global across whatever app is in the
+  foreground (including the home screen/launcher). Replaces the retired "watched app" /
+  auto-launch model below.
+- **Overlay service** — the foreground service that draws the sliver/shelf. Runs while the Sliver
+  toggle is on; stops when toggled off. No longer tied to any specific app being foreground.
+- **Accessibility service** — has exactly one job: dispatch tap gestures for button mapping (the
+  Capture layer). It no longer reports foreground package changes — that job was retired along
+  with watched apps/auto-launch. No other data collected.
+- ~~**Watched app**~~ — **retired** (`specs/sliver-toggle-revamp/spec.md`). Previously: an app on
+  a user checklist that gated auto-show/hide and the cache-assist deep-link. Both consumers are
+  gone, so the concept, its checklist UI, pre-seeded emulator list, and onboarding screen are
+  removed from the app entirely.
 
 ## Stats
 
@@ -52,6 +58,9 @@ HTML mockups (`sliver-closed-mockup.html`, `drawer-open-mockup.html`,
 - **FPS estimate** — a display-smoothness estimate via `Choreographer` frame callbacks in the
   overlay's own window. NOT the emulator's true internal framerate (unavailable unprivileged).
   Always labeled honestly as an estimate.
+- Telemetry rail/Stats tab show **CPU/GPU/battery temp** and **RAM %** only. CPU load % is
+  **retired** (`specs/sliver-toggle-revamp/spec.md`: didn't render correctly and wasn't wanted
+  even if fixed).
 
 ## Mapping (Phase 2)
 
@@ -76,3 +85,10 @@ HTML mockups (`sliver-closed-mockup.html`, `drawer-open-mockup.html`,
 - **Idle = silver, alive = violet** — the core rule: silver-grey surfaces and deep indigo-violet
   (`#210452`) ink at rest; spectral violet (`#7F00FF`) strictly for active/live elements (lit
   seam, filling bars, pressed states, selected tab, confirmation flash).
+- **Open-drawer greys** (`specs/sliver-toggle-revamp/spec.md`) — the collapsed sliver's own
+  colors are unchanged; only the open shelf/drawer's greys moved to a flatter, darker set:
+  - **Drawer panel** (telemetry rail and main column alike — no longer two different shades) —
+    `#A6A9BA`.
+  - **Inner cards/bubbles** (stat cards, mapping on/off toggle, Key adapter button, mapped-target
+    rows) — `#C4C6D2`, kept lighter than the panel so they still read as raised.
+  - **Divider seams / card borders** — `#8E90A2`.

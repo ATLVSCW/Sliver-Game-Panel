@@ -40,12 +40,13 @@ import com.peteybytes.sliver.data.model.ProfilesState
 import com.peteybytes.sliver.data.model.ShelfSizingMode
 import com.peteybytes.sliver.data.model.ShelfTab
 import com.peteybytes.sliver.data.model.SliverStyle
+import com.peteybytes.sliver.ui.theme.DrawerDivider
+import com.peteybytes.sliver.ui.theme.DrawerPanel
 import com.peteybytes.sliver.ui.theme.FrostedSurface
 import com.peteybytes.sliver.ui.theme.Ink
 import com.peteybytes.sliver.ui.theme.InkFaint
 import com.peteybytes.sliver.ui.theme.MonoCaption
 import com.peteybytes.sliver.ui.theme.MonoLabel
-import com.peteybytes.sliver.ui.theme.Seam
 import com.peteybytes.sliver.ui.theme.SansHeading
 import com.peteybytes.sliver.ui.theme.Spectral
 import com.peteybytes.sliver.ui.theme.SpectralSoft
@@ -112,7 +113,8 @@ private const val DEFAULT_TEMP_ALERT_THRESHOLD_C = 45.0f
  *   its own collected `TelemetrySampler.snapshots`/`FpsEstimator.fpsEstimate` state, so this
  *   composable itself does no `StateFlow` collection; it only re-renders when the caller's already-
  *   collected Compose state changes and passes a new value down, matching this project's existing
- *   `collectAsState`-at-the-call-site pattern (e.g. `MainActivity`'s `watchedApps`).
+ *   `collectAsState`-at-the-call-site pattern (e.g. this same [service.OverlayService]'s
+ *   `TelemetrySampler.snapshots`).
  * @param tempAlertEnabled current `Settings.tempAlertEnabled`, live-collected by the caller (task
  *   14) — rendered by the Stats tab's "Temp alert" toggle row.
  * @param tempAlertThresholdCelsius current `Settings.tempAlertThresholdCelsius`, same live-collected
@@ -122,16 +124,6 @@ private const val DEFAULT_TEMP_ALERT_THRESHOLD_C = 45.0f
  * @param onTempAlertThresholdChange invoked once per stepper tap with the new threshold value
  *   (already computed/clamped by [TempAlertMath.nextThresholdCelsius]); the caller persists the
  *   same way as [onTempAlertEnabledChange].
- * @param cacheSizeText already-formatted "Clear cache" subtitle (task 15,
- *   `CacheAssist.formatCacheSize`), passed straight through to the Stats tab's Clear-cache row —
- *   see [ShelfStatsTab]'s matching parameter doc comment for the null/Usage-Access contract.
- * @param onClearCacheClick invoked on the Stats tab's Clear-cache row tap; the caller closes the
- *   drawer and deep-links to `ACTION_APPLICATION_DETAILS_SETTINGS` for the current foreground app.
- * @param manualMode task 16 (AC7): true when this session was started via the QS tile or
- *   notification "Show Sliver" action rather than a normal accessibility-triggered watched-app
- *   entry — see `service.OverlayService`'s "Task 16: manual-show mode" doc section for the full
- *   contract. Threaded straight through to [ShelfMappingTab], the natural home for a
- *   "mapping is unavailable" explainer since it's literally the Mapping tab's own content.
  * @param profilesState task P2: live `ProfilesState` (task P1's persistence model), collected by
  *   the caller the same way [telemetry]/[tempAlertEnabled] are — see [ShelfMappingTab]'s matching
  *   parameter doc comment. Drives the Mapping tab's profile selector and active-profile targets
@@ -151,6 +143,8 @@ private const val DEFAULT_TEMP_ALERT_THRESHOLD_C = 45.0f
  * @param onRenameActiveProfile task P2: invoked with an already-validated, trimmed new name when
  *   the user confirms renaming the active profile; the caller persists via
  *   `SettingsRepository.renameProfile`.
+ * @param onTextInputVisibilityChange forwarded straight through to [ShelfMappingTab] — see its
+ *   matching parameter doc comment for the shelf-window-focusability fix this drives.
  * @param isLandscape task P6 (AC13): the device's current orientation, read once by the caller at
  *   shelf-open time (see `OverlayService.addShelfWindow`'s matching doc comment for why a read-once
  *   value — not a live Compose-recomposed one — is the right sourcing here). Threaded straight
@@ -186,9 +180,6 @@ fun ShelfPanel(
     tempAlertThresholdCelsius: Float = DEFAULT_TEMP_ALERT_THRESHOLD_C,
     onTempAlertEnabledChange: (Boolean) -> Unit = {},
     onTempAlertThresholdChange: (Float) -> Unit = {},
-    cacheSizeText: String? = null,
-    onClearCacheClick: () -> Unit = {},
-    manualMode: Boolean = false,
     profilesState: ProfilesState = ProfilesState(),
     mappingEnabled: Boolean = false,
     onMappingEnabledChange: (Boolean) -> Unit = {},
@@ -196,6 +187,7 @@ fun ShelfPanel(
     onSwitchProfile: (String) -> Unit = {},
     onCreateProfile: (String) -> Unit = {},
     onRenameActiveProfile: (String) -> Unit = {},
+    onTextInputVisibilityChange: (Boolean) -> Unit = {},
     isLandscape: Boolean = false,
     sliverStyle: SliverStyle = SliverStyle.THIN_LINE,
     onSliverStyleChange: (SliverStyle) -> Unit = {},
@@ -223,6 +215,14 @@ fun ShelfPanel(
                     onTap = { currentOnTapOnPanel.value() },
                 )
             },
+        // Explicit DrawerPanel fill on both gradient stops (rather than the default
+        // SilverHi/Silver two-stop gradient) so the rail and main column render as one flat
+        // #A6A9BA shade with no visible seam between them, per the toggle-revamp spec's
+        // "Open-drawer greys". Opaque (no alpha) so it matches exactly, without any
+        // alpha-compositing drift, the rail's own DrawerPanel overlay painted on top of it (see
+        // ShelfTelemetryRail.kt).
+        fillTopLeft = DrawerPanel,
+        fillBottomRight = DrawerPanel,
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             // Game-facing hairline seam, matching the mockup's `.drawer::before` spectral divider.
@@ -276,8 +276,6 @@ fun ShelfPanel(
                                 tempAlertThresholdCelsius = tempAlertThresholdCelsius,
                                 onTempAlertEnabledChange = onTempAlertEnabledChange,
                                 onTempAlertThresholdChange = onTempAlertThresholdChange,
-                                cacheSizeText = cacheSizeText,
-                                onClearCacheClick = onClearCacheClick,
                                 sliverStyle = sliverStyle,
                                 onSliverStyleChange = onSliverStyleChange,
                                 opacityWhenIdle = opacityWhenIdle,
@@ -294,7 +292,7 @@ fun ShelfPanel(
                                 onSwitchProfile = onSwitchProfile,
                                 onCreateProfile = onCreateProfile,
                                 onRenameActiveProfile = onRenameActiveProfile,
-                                manualMode = manualMode,
+                                onTextInputVisibilityChange = onTextInputVisibilityChange,
                                 isLandscape = isLandscape,
                                 modifier = Modifier.fillMaxSize(),
                             )
@@ -316,7 +314,7 @@ private fun RailSeparator() {
         modifier = Modifier
             .fillMaxHeight()
             .width(1.dp)
-            .background(Seam),
+            .background(DrawerDivider),
     )
 }
 
@@ -354,7 +352,7 @@ private fun ShelfHeader(emulatorLabel: String, modifier: Modifier = Modifier) {
                 .fillMaxWidth()
                 .padding(horizontal = 13.dp)
                 .height(1.dp)
-                .background(Seam.copy(alpha = 0.7f)),
+                .background(DrawerDivider.copy(alpha = 0.7f)),
         )
     }
 }
@@ -372,7 +370,7 @@ private fun ShelfTabBar(selected: ShelfTab, onSelect: (ShelfTab) -> Unit, modifi
             .padding(horizontal = 13.dp)
             .padding(top = 11.dp)
             .clip(RoundedCornerShape(10.dp))
-            .background(Seam.copy(alpha = 0.28f))
+            .background(DrawerDivider.copy(alpha = 0.28f))
             .padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {

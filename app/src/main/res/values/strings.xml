@@ -2,20 +2,9 @@
 <resources>
     <string name="app_name">Sliver</string>
 
-    <!-- Watched-apps config screen (task 4) -->
-    <string name="watched_apps_title">Watched Apps</string>
-    <string name="watched_apps_subtitle">Sliver shows only while one of these is in the foreground.</string>
-    <string name="watched_apps_section_seeded">Common emulators</string>
-    <string name="watched_apps_section_added">Added by you</string>
-    <string name="watched_apps_not_installed">Not installed — %1$s</string>
-    <string name="watched_apps_add_button">+ Add app</string>
-    <string name="watched_apps_picker_title">Add an installed app</string>
-    <string name="watched_apps_picker_close">Close</string>
-    <string name="watched_apps_already_added">Added</string>
-
     <!-- Onboarding / permissions walkthrough screen (task 5) -->
     <string name="onboarding_title">Setup</string>
-    <string name="onboarding_subtitle">Sliver needs a couple of permissions to work. Usage Access is optional.</string>
+    <string name="onboarding_subtitle">Sliver needs a couple of permissions to work.</string>
 
     <string name="onboarding_overlay_title">Display over other apps</string>
     <string name="onboarding_overlay_rationale">Sliver draws its shelf and drawer as a floating overlay on top of your emulator. Without this permission the overlay can\'t be drawn at all.</string>
@@ -23,27 +12,15 @@
     <string name="onboarding_overlay_grant_button">Grant</string>
 
     <string name="onboarding_accessibility_title">Accessibility service</string>
-    <string name="onboarding_accessibility_rationale">Sliver uses an accessibility service to detect which app is in the foreground, so the overlay shows automatically when you open a watched emulator and hides when you leave. No other data is read or collected — see the offline statement below.</string>
+    <string name="onboarding_accessibility_rationale">Sliver uses an accessibility service to capture your controller\'s button presses and translate mapped ones into taps on screen. No other data is read or collected — see the offline statement below.</string>
     <string name="onboarding_accessibility_granted">Enabled</string>
     <string name="onboarding_accessibility_grant_button">Enable</string>
-
-    <string name="onboarding_usage_title">Usage Access (optional)</string>
-    <string name="onboarding_usage_rationale">Optional. Grants only unlock showing a cache size before you clear an emulator\'s cache. Sliver works fully without this.</string>
-    <string name="onboarding_usage_granted">Granted</string>
-    <string name="onboarding_usage_grant_button">Grant</string>
-    <string name="onboarding_usage_optional_badge">Optional — skippable</string>
 
     <string name="onboarding_offline_title">Fully offline</string>
     <string name="onboarding_offline_body">Sliver declares no INTERNET permission and makes no network requests of any kind. Nothing you do here ever leaves this device.</string>
 
-    <string name="onboarding_cache_title">Sliver\'s own cache</string>
-    <string name="onboarding_cache_body">Clears Sliver\'s own app cache — not an emulator\'s. Good offline housekeeping, nothing more.</string>
-    <string name="onboarding_cache_button">Clear my cache</string>
-    <string name="onboarding_cache_cleared_toast">Sliver\'s cache cleared</string>
-
     <string name="onboarding_tab_setup">Setup</string>
-    <string name="onboarding_tab_watched_apps">Watched Apps</string>
 
     <!-- Accessibility service system-settings description (task 6) -->
-    <string name="accessibility_service_description">Sliver uses this service only to detect which app is in the foreground, so its overlay can show automatically over watched emulators and hide otherwise. No other data is read, recorded, or transmitted — Sliver is fully offline.</string>
+    <string name="accessibility_service_description">Sliver uses this service only to capture your controller\'s button presses and dispatch mapped ones as taps on screen. No other data is read, recorded, or transmitted — Sliver is fully offline.</string>
 </resources>

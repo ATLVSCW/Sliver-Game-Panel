@@ -7,8 +7,8 @@ package com.peteybytes.sliver.overlay
  * now? Extracted out of `service/OverlayService.kt` (which drives the live [shouldPulse] call from
  * two collected `StateFlow`s — settings + telemetry snapshots) so this decision is unit-testable on
  * the JVM, matching this codebase's established pattern of separating pure decision logic from
- * Android-framework glue (`SliverDragMath`, `ShelfDragMath`, `ForegroundTransitionResolver`,
- * `ThermalZones`, `ui/theme/MetricBand.kt`'s `metricBandFor`).
+ * Android-framework glue (`SliverDragMath`, `ShelfDragMath`, `ThermalZones`,
+ * `ui/theme/MetricBand.kt`'s `metricBandFor`).
  *
  * ## Trigger source: the hottest of CPU/GPU/battery temp, not one fixed sensor
  *
