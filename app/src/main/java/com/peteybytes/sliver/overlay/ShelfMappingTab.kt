@@ -20,14 +20,19 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.unit.dp
 import com.peteybytes.sliver.data.model.Profile
 import com.peteybytes.sliver.data.model.ProfileNaming
@@ -44,6 +49,7 @@ import com.peteybytes.sliver.ui.theme.SansBody
 import com.peteybytes.sliver.ui.theme.SansSmall
 import com.peteybytes.sliver.ui.theme.Seam
 import com.peteybytes.sliver.ui.theme.Spectral
+import kotlinx.coroutines.delay
 
 /**
  * The Mapping tab's real body (task P2), replacing task 10's `ShelfMappingPlaceholder` (which was
@@ -91,6 +97,15 @@ import com.peteybytes.sliver.ui.theme.Spectral
  * @param onRenameActiveProfile invoked with an already-validated, trimmed new name when the user
  *   confirms renaming the active profile; the caller persists via
  *   `SettingsRepository.renameProfile` against whichever profile is active at write time.
+ * @param onTextInputVisibilityChange invoked `true` while [NamePromptDialog] (create/rename) is
+ *   showing its text field, `false` when it's dismissed. The shelf window is normally
+ *   `FLAG_NOT_FOCUSABLE` (it must never steal input focus from the game — see
+ *   `OverlayService.buildShelfLayoutParams`), which also means the IME never appears for any
+ *   `TextField` inside it (a window that can't take focus can't take keyboard focus either). The
+ *   caller ([com.peteybytes.sliver.service.OverlayService]) uses this signal to briefly clear
+ *   `FLAG_NOT_FOCUSABLE` on the shelf window for exactly the lifetime of the name-prompt modal, so
+ *   the field can actually be typed into (ADR-0004's "IME/focus handling... intentionally not
+ *   reproduced" gap).
  * @param isLandscape task P6 (AC13): the device's current orientation, read once by the caller
  *   ([com.peteybytes.sliver.service.OverlayService]) at shelf-open time — see [ShelfPanel]'s
  *   matching parameter doc comment for the full "why read-once, not live" reasoning. Drives
@@ -106,6 +121,7 @@ fun ShelfMappingTab(
     onSwitchProfile: (String) -> Unit = {},
     onCreateProfile: (String) -> Unit = {},
     onRenameActiveProfile: (String) -> Unit = {},
+    onTextInputVisibilityChange: (Boolean) -> Unit = {},
     isLandscape: Boolean = false,
 ) {
     val activeProfile = profilesState.profiles.firstOrNull { it.id == profilesState.activeProfileId }
@@ -159,6 +175,7 @@ fun ShelfMappingTab(
                 onCreateProfile(ProfileNaming.normalize(name))
                 showNewProfileDialog = false
             },
+            onTextInputVisibilityChange = onTextInputVisibilityChange,
         )
     }
 
@@ -175,6 +192,7 @@ fun ShelfMappingTab(
                 onRenameActiveProfile(ProfileNaming.normalize(name))
                 showRenameDialog = false
             },
+            onTextInputVisibilityChange = onTextInputVisibilityChange,
         )
     }
 }
@@ -408,6 +426,16 @@ private fun SwitchProfileDialog(
  * (blank, or a case-insensitive duplicate of an existing profile name), per this task's "minimal
  * validation — non-empty; don't over-engineer duplicate-name handling beyond a reasonable minimal
  * check" brief.
+ *
+ * IME visibility fix: the shelf window this dialog is hosted in is `FLAG_NOT_FOCUSABLE`, so the
+ * keyboard never appeared for [OutlinedTextField] even though the field itself rendered fine (see
+ * [onTextInputVisibilityChange]'s doc comment on [ShelfMappingTab]). A [DisposableEffect] reports
+ * this dialog's shown/hidden lifecycle through that callback so the caller can make the window
+ * focusable for exactly as long as this composable is in the tree, and a short-delayed
+ * [LaunchedEffect] then requests focus on the field and explicitly asks the IME to show — the
+ * delay gives the window manager time to actually hand keyboard focus to the now-focusable window
+ * before Compose asks it to show the keyboard (requesting immediately after the flag change is
+ * flaky: the window hasn't finished gaining focus yet).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -418,9 +446,25 @@ private fun NamePromptDialog(
     existingProfiles: List<Profile>,
     onDismiss: () -> Unit,
     onConfirm: (String) -> Unit,
+    onTextInputVisibilityChange: (Boolean) -> Unit = {},
 ) {
     var text by remember { mutableStateOf(initialName) }
     val isValid = ProfileNaming.isValidNewName(existingProfiles, text)
+    val focusRequester = remember { FocusRequester() }
+    val keyboardController = LocalSoftwareKeyboardController.current
+
+    DisposableEffect(Unit) {
+        onTextInputVisibilityChange(true)
+        onDispose { onTextInputVisibilityChange(false) }
+    }
+
+    LaunchedEffect(Unit) {
+        // See this composable's doc comment: the shelf window needs a moment to actually become
+        // focusable before requesting field focus / showing the IME does anything.
+        delay(150)
+        focusRequester.requestFocus()
+        keyboardController?.show()
+    }
 
     // Hosted via ShelfModal (ADR-0004), not AlertDialog. Behavior preserved exactly: the same
     // prefilled single-line field, the same live [ProfileNaming.isValidNewName] validation, the
@@ -433,7 +477,9 @@ private fun NamePromptDialog(
                 value = text,
                 onValueChange = { text = it },
                 singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .focusRequester(focusRequester),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedTextColor = Ink,
                     unfocusedTextColor = Ink,
