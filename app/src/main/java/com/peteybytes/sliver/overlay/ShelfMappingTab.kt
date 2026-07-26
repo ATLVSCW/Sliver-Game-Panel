@@ -35,6 +35,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.unit.dp
 import com.peteybytes.sliver.data.model.Profile
+import com.peteybytes.sliver.data.model.ProfileDeletion
 import com.peteybytes.sliver.data.model.ProfileNaming
 import com.peteybytes.sliver.data.model.ProfilesState
 import com.peteybytes.sliver.data.model.Target
@@ -97,6 +98,11 @@ import kotlinx.coroutines.delay
  * @param onRenameActiveProfile invoked with an already-validated, trimmed new name when the user
  *   confirms renaming the active profile; the caller persists via
  *   `SettingsRepository.renameProfile` against whichever profile is active at write time.
+ * @param onDeleteActiveProfile invoked when the user confirms deleting the active profile in the
+ *   [ShelfModal] confirmation; the caller persists via `SettingsRepository.deleteProfile` against
+ *   whichever profile is active at write time. The Delete action is shown only when
+ *   [ProfileDeletion.canDelete] is true for the active profile (hidden for the protected Default and
+ *   the last remaining profile), so this is never invoked for a non-deletable profile.
  * @param onTextInputVisibilityChange invoked `true` while [NamePromptDialog] (create/rename) is
  *   showing its text field, `false` when it's dismissed. The shelf window is normally
  *   `FLAG_NOT_FOCUSABLE` (it must never steal input focus from the game — see
@@ -121,15 +127,18 @@ fun ShelfMappingTab(
     onSwitchProfile: (String) -> Unit = {},
     onCreateProfile: (String) -> Unit = {},
     onRenameActiveProfile: (String) -> Unit = {},
+    onDeleteActiveProfile: () -> Unit = {},
     onTextInputVisibilityChange: (Boolean) -> Unit = {},
     isLandscape: Boolean = false,
 ) {
     val activeProfile = profilesState.profiles.firstOrNull { it.id == profilesState.activeProfileId }
         ?: profilesState.profiles.firstOrNull()
+    val canDeleteActive = ProfileDeletion.canDelete(profilesState, profilesState.activeProfileId)
 
     var showSwitchDialog by remember { mutableStateOf(false) }
     var showNewProfileDialog by remember { mutableStateOf(false) }
     var showRenameDialog by remember { mutableStateOf(false) }
+    var showDeleteDialog by remember { mutableStateOf(false) }
 
     Column(
         modifier = modifier
@@ -144,9 +153,11 @@ fun ShelfMappingTab(
 
         ProfileSelectorCard(
             activeProfileName = activeProfile?.name ?: "—",
+            canDelete = canDeleteActive,
             onSwitchClick = { showSwitchDialog = true },
             onRenameClick = { showRenameDialog = true },
             onNewProfileClick = { showNewProfileDialog = true },
+            onDeleteClick = { showDeleteDialog = true },
         )
 
         TargetsListCard(targets = activeProfile?.targets.orEmpty(), isLandscape = isLandscape)
@@ -193,6 +204,20 @@ fun ShelfMappingTab(
                 showRenameDialog = false
             },
             onTextInputVisibilityChange = onTextInputVisibilityChange,
+        )
+    }
+
+    // Guard on canDeleteActive as well as activeProfile: if the state changes underneath (e.g. the
+    // profile count drops to 1) while this dialog is open, the confirm becomes inert rather than
+    // deleting a now-protected profile — canDelete is the same gate that hid the Delete action.
+    if (showDeleteDialog && activeProfile != null && canDeleteActive) {
+        DeleteProfileDialog(
+            profileName = activeProfile.name,
+            onDismiss = { showDeleteDialog = false },
+            onConfirm = {
+                onDeleteActiveProfile()
+                showDeleteDialog = false
+            },
         )
     }
 }
@@ -251,9 +276,11 @@ private fun KeyAdapterButton(onClick: () -> Unit) {
 @Composable
 private fun ProfileSelectorCard(
     activeProfileName: String,
+    canDelete: Boolean,
     onSwitchClick: () -> Unit,
     onRenameClick: () -> Unit,
     onNewProfileClick: () -> Unit,
+    onDeleteClick: () -> Unit,
 ) {
     ShelfCard {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -271,6 +298,48 @@ private fun ProfileSelectorCard(
             Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                 TextActionLabel(text = "Rename", onClick = onRenameClick)
                 TextActionLabel(text = "+ New profile", onClick = onNewProfileClick)
+                // Shown only when the active profile is deletable (ProfileDeletion.canDelete):
+                // hidden for the protected Default and the last remaining profile.
+                if (canDelete) {
+                    TextActionLabel(text = "Delete", onClick = onDeleteClick)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * In-drawer confirmation for deleting the active profile, hosted via [ShelfModal] (ADR-0004), not a
+ * platform dialog — same host as [SwitchProfileDialog]/[NamePromptDialog]. Confirm invokes
+ * [onConfirm] (the caller's `onDeleteActiveProfile`) and dismisses; Cancel/tap-outside just
+ * dismisses. No text input, so it needs no `onTextInputVisibilityChange`/IME-focus handling.
+ */
+@Composable
+private fun DeleteProfileDialog(
+    profileName: String,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    ShelfModal(onDismiss = onDismiss) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(text = "Delete profile", style = SansBody, color = Ink)
+            Text(
+                text = "Delete profile '$profileName'? This can't be undone.",
+                style = SansSmall,
+                color = InkFaint,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(18.dp, Alignment.End),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TextActionLabel(text = "Cancel", onClick = onDismiss)
+                Text(
+                    text = "Delete",
+                    style = SansSmall,
+                    color = Spectral,
+                    modifier = Modifier.shelfTappable { onConfirm() },
+                )
             }
         }
     }

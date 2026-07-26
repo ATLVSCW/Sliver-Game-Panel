@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.dataStore
 import com.peteybytes.sliver.data.model.Profile
+import com.peteybytes.sliver.data.model.ProfileDeletion
 import com.peteybytes.sliver.data.model.ProfilesState
 import com.peteybytes.sliver.data.model.ProfilesStateSerializer
 import com.peteybytes.sliver.data.model.Settings
@@ -88,6 +89,16 @@ class SettingsRepository(private val context: Context) {
      */
     suspend fun setActiveProfile(profileId: String) {
         updateProfilesState { current -> current.copy(activeProfileId = profileId) }
+    }
+
+    /**
+     * Deletes the profile with [profileId] via [ProfileDeletion.delete]. A no-op when the profile
+     * isn't deletable (the protected Default, or the last remaining profile) — see [ProfileDeletion]
+     * for the rules. Reassigns [ProfilesState.activeProfileId] to the first remaining profile if the
+     * deleted profile was active.
+     */
+    suspend fun deleteProfile(profileId: String) {
+        updateProfilesState { current -> ProfileDeletion.delete(current, profileId) }
     }
 
     /** Appends [target] to the profile with [profileId]; a no-op if no such profile exists. */

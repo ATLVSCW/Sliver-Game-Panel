@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.material3.Text
 import com.peteybytes.sliver.data.model.DockSide
 import com.peteybytes.sliver.data.model.SliverStyle
+import com.peteybytes.sliver.data.model.TemperatureUnit
 import com.peteybytes.sliver.ui.theme.MonoCaption
 import com.peteybytes.sliver.ui.theme.MonoLabel
 import com.peteybytes.sliver.ui.theme.Rose
@@ -212,6 +213,8 @@ fun SliverCollapsed(
     reduceMotion: Boolean = false,
     pulseAlert: Boolean = false,
     cpuTempCelsius: Float? = null,
+    gpuTempCelsius: Float? = null,
+    temperatureUnit: TemperatureUnit = TemperatureUnit.CELSIUS,
     fpsEstimate: Float = 0f,
     modifier: Modifier = Modifier,
     onTap: () -> Unit = {},
@@ -331,7 +334,12 @@ fun SliverCollapsed(
         ) {
             when (style) {
                 SliverStyle.THIN_LINE -> ThinLine()
-                SliverStyle.INFO_STYLE -> InfoStyle(cpuTempCelsius = cpuTempCelsius, fpsEstimate = fpsEstimate)
+                SliverStyle.INFO_STYLE -> InfoStyle(
+                    cpuTempCelsius = cpuTempCelsius,
+                    gpuTempCelsius = gpuTempCelsius,
+                    temperatureUnit = temperatureUnit,
+                    fpsEstimate = fpsEstimate,
+                )
             }
         }
     }
@@ -587,21 +595,29 @@ private fun ThinLine() {
 }
 
 /**
- * The optional info style: a ~24 dp-wide element showing live temp + FPS digits using the mono
- * type scale (task 19). [cpuTempCelsius]/[fpsEstimate] are plain values in, text out — same "data
- * in, UI out" split as the rest of this file (see [SliverCollapsed]'s class doc comment); the
- * caller ([com.peteybytes.sliver.service.OverlayService]) is responsible for live-collecting the
- * actual `TelemetrySampler.snapshots`/`FpsEstimator.fpsEstimate` state.
+ * The optional info style: a ~24 dp-wide element showing three stacked, label-less digits — CPU
+ * temp, GPU temp, then FPS — using the mono type scale (task 6/19). [cpuTempCelsius]/
+ * [gpuTempCelsius]/[fpsEstimate] are plain values in, text out — same "data in, UI out" split as
+ * the rest of this file (see [SliverCollapsed]'s class doc comment); the caller
+ * ([com.peteybytes.sliver.service.OverlayService]) is responsible for live-collecting the actual
+ * `TelemetrySampler.snapshots`/`FpsEstimator.fpsEstimate` state.
  *
- * Reuses [formatTelemetryValue] (from `ShelfTelemetryRail.kt`, task 13) for the nullable-aware
- * "n/a" fallback rather than inventing separate formatting here, so the collapsed sliver's
- * pre-first-sample/zone-unavailable text matches the same convention the rail/Stats tab already
- * use elsewhere in this file's package. Zero decimals (unlike the rail's one-decimal-place temps)
- * to keep both lines to the same terse single/double-digit width this ~24 dp style was designed
- * around.
+ * The two temps use [formatTemperature] with `decimals = 0` and `unitLetter = false` so they render
+ * a **bare** `°` with no `C`/`F` letter (e.g. `71°`/`61°`) — an intentional, space-constrained
+ * deviation from every other display site (which show the unit letter), forced by this ~24 dp
+ * width. They still respect the active [temperatureUnit] (the value is converted before rounding),
+ * so a Fahrenheit user sees Fahrenheit digits. FPS reuses [formatTelemetryValue] (from
+ * `ShelfTelemetryRail.kt`, task 13) at zero decimals — its own nullable-aware "n/a" fallback isn't
+ * reached here since FPS is a non-null `Float`, but the shared helper keeps the terse
+ * single/double-digit width this style was designed around consistent with the rail/Stats tab.
  */
 @Composable
-private fun InfoStyle(cpuTempCelsius: Float?, fpsEstimate: Float) {
+private fun InfoStyle(
+    cpuTempCelsius: Float?,
+    gpuTempCelsius: Float?,
+    temperatureUnit: TemperatureUnit,
+    fpsEstimate: Float,
+) {
     Column(
         modifier = Modifier
             .width(SliverWindowLayout.INFO_STYLE_WIDTH_DP.dp)
@@ -610,7 +626,13 @@ private fun InfoStyle(cpuTempCelsius: Float?, fpsEstimate: Float) {
         verticalArrangement = Arrangement.Center,
     ) {
         Text(
-            text = "${formatTelemetryValue(cpuTempCelsius, decimals = 0)}°",
+            text = formatTemperature(cpuTempCelsius, temperatureUnit, decimals = 0, unitLetter = false),
+            style = MonoCaption,
+            color = SpectralSoft,
+            textAlign = TextAlign.Center,
+        )
+        Text(
+            text = formatTemperature(gpuTempCelsius, temperatureUnit, decimals = 0, unitLetter = false),
             style = MonoCaption,
             color = SpectralSoft,
             textAlign = TextAlign.Center,

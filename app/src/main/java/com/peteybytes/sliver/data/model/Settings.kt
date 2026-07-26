@@ -42,6 +42,17 @@ enum class ShelfTab {
 }
 
 /**
+ * Unit temperatures are displayed in. Celsius is stored/canonical everywhere in the app; this only
+ * governs how temps are rendered (converted at the render site via `overlay/TemperatureFormat.kt`).
+ * Defaults to CELSIUS.
+ */
+@Serializable
+enum class TemperatureUnit {
+    CELSIUS,
+    FAHRENHEIT,
+}
+
+/**
  * Manual override for thermal-zone auto-pick (task 11 territory). This task only persists the
  * user's picks; the auto-pick/probe logic lives in a later task's ThermalZones.kt.
  *
@@ -68,6 +79,13 @@ data class Settings(
     val tempAlertEnabled: Boolean = false,
     val tempAlertThresholdCelsius: Float = 45.0f,
     val thermalZoneSelection: ThermalZoneSelection = ThermalZoneSelection(),
+    /**
+     * Display unit for temperatures. Celsius is always the stored/canonical value throughout the
+     * app; this preference is applied only at render time (see `overlay/TemperatureFormat.kt`).
+     * Defaults to [TemperatureUnit.CELSIUS]; an existing `settings.json` without this field decodes
+     * cleanly to the default.
+     */
+    val temperatureUnit: TemperatureUnit = TemperatureUnit.CELSIUS,
     /**
      * Master on/off switch for the Mapping feature (task P2), per spec.md's "mapping on/off
      * toggle" — a single switch enabling/disabling the *active* [ProfilesState] profile's
