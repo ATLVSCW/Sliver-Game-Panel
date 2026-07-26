@@ -23,6 +23,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -43,6 +44,7 @@ import com.peteybytes.sliver.ui.theme.Rose
 import com.peteybytes.sliver.ui.theme.Spectral
 import com.peteybytes.sliver.ui.theme.SpectralSoft
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
 
@@ -79,6 +81,26 @@ private const val PULSE_STOP_MILLIS = 250
 
 /** Peak glow alpha at the top of each pulse cycle; kept under 1.0 so the line itself stays legible. */
 private const val PULSE_MAX_ALPHA = 0.9f
+
+/**
+ * A [MotionDurationScale] that always reports a scale of `1.0` — "animate at real time, regardless of
+ * the device's system animation-scale settings."
+ *
+ * Compose's default `MotionDurationScale` (supplied by the UI dispatcher) multiplies every animation's
+ * duration by [Settings.Global.ANIMATOR_DURATION_SCALE][android.provider.Settings.Global.ANIMATOR_DURATION_SCALE].
+ * When the user turns animations down or off in Developer Options (window / transition / animator
+ * duration scale) — or via One UI's "Remove animations" toggle, which drives the same global — that
+ * scale reaches `0`, and any `tween`/`infiniteRepeatable` collapses to an instant snap: the temp-alert
+ * glow jumps to a value and freezes there (the "static red bar" symptom).
+ *
+ * Supplying this object into the pulse animation's coroutine context (via `withContext`) overrides the
+ * system-derived scale for that one animation only, so the thermal warning keeps flashing at its
+ * intended cadence no matter the device animation settings. Every other animation in the app is left
+ * untouched and continues to honor the system setting.
+ */
+private val FullMotionDurationScale = object : MotionDurationScale {
+    override val scaleFactor: Float = 1f
+}
 
 /**
  * The collapsed sliver — the slim tab docked to a screen edge while a watched app is foreground.
@@ -158,15 +180,17 @@ private const val PULSE_MAX_ALPHA = 0.9f
  * @param idleOpacity target alpha once idle (post fade-in, no drag in progress); from
  *   `Settings.opacityWhenIdle`.
  * @param reduceMotion when true (system reduced-motion / "remove animations" is on — see
- *   [com.peteybytes.sliver.ui.theme.reducedMotionActive]), every animated transition in this
- *   composable is disabled per AC9 ("motion respects system reduced-motion"; the verify line reads
- *   "reduced-motion disables slide/pulse animation" — literally *disables*, not speeds up): the
- *   fade-in snaps straight to visible, the idle-dim snaps straight to [idleOpacity] with no
- *   settling beat, and the temp-alert glow becomes a **static** rose glow (steady, no breathing)
- *   while [pulseAlert] holds rather than pulsing. The static-glow choice preserves the alert's
- *   *information* (a hot reading is still visibly signalled, satisfying AC5) while removing the
- *   *motion*, which is the standard reduced-motion accommodation (show the end state, drop the
- *   animation) rather than suppressing the warning entirely.
+ *   [com.peteybytes.sliver.ui.theme.reducedMotionActive]), the app's *non-critical* animated
+ *   transitions are disabled per AC9 ("motion respects system reduced-motion"): the fade-in snaps
+ *   straight to visible and the idle-dim snaps straight to [idleOpacity] with no settling beat.
+ *
+ *   The **temp-alert pulse is deliberately exempt** — it keeps flashing regardless of this flag (and
+ *   regardless of the device's window / transition / animator duration-scale developer settings that
+ *   feed it; see [FullMotionDurationScale]). A temp alert means the device is overheating, so the
+ *   warning is treated as a critical safety signal that must remain visibly *in motion* rather than
+ *   degrading to a static bar the user cannot distinguish from a frozen/stuck overlay. This is an
+ *   intentional departure from the "show the end state, drop the animation" reduced-motion idiom used
+ *   for the cosmetic fade/idle transitions.
  * @param pulseAlert whether the temp-alert condition is currently true (`Settings.tempAlertEnabled`
  *   AND the hottest tracked reading has reached `Settings.tempAlertThresholdCelsius` — see
  *   [TempAlertMath.shouldPulse]). Recomposes live as the caller's collected telemetry/settings
@@ -243,22 +267,29 @@ fun SliverCollapsed(
     // (infiniteRepeatable itself never completes, so animateTo only "finishes" — letting this
     // LaunchedEffect body fall through past it — when pulseAlert flips false and this block restarts
     // with the plain animateTo(0f) branch below).
-    // Reduced-motion (task 18/AC9): the *animation* is disabled — no breathing, no ease. When the
-    // alert holds, the glow is snapped to a steady [PULSE_MAX_ALPHA] so a hot reading is still
-    // clearly signalled (AC5); when it clears, snapped straight to 0. See [reduceMotion]'s doc.
-    LaunchedEffect(pulseAlert, reduceMotion) {
-        if (reduceMotion) {
-            pulse.snapTo(if (pulseAlert) PULSE_MAX_ALPHA else 0f)
-        } else if (pulseAlert) {
-            pulse.animateTo(
-                targetValue = PULSE_MAX_ALPHA,
-                animationSpec = infiniteRepeatable(
-                    animation = tween(durationMillis = PULSE_HALF_CYCLE_MILLIS, easing = LinearEasing),
-                    repeatMode = RepeatMode.Reverse,
-                ),
-            )
-        } else {
-            pulse.animateTo(0f, animationSpec = tween(durationMillis = PULSE_STOP_MILLIS))
+    //
+    // Runs INDEPENDENTLY of the device's system animation-scale settings (Developer Options' window /
+    // transition / animator duration scales, and One UI's "Remove animations" toggle — which all feed
+    // Settings.Global.ANIMATOR_DURATION_SCALE). A temp alert means the device is overheating, so this
+    // must keep flashing even when the user has animations turned down or off system-wide. Unlike the
+    // fade/idle transitions above, it therefore does NOT take a reduced-motion "snap to a static glow"
+    // path — a frozen red bar (the exact symptom this guards against) is not an acceptable substitute
+    // for a heat warning. It also runs inside withContext([FullMotionDurationScale]) so Compose keeps
+    // animating it at real time instead of collapsing the tween to an instant snap when the system
+    // scale is 0 (which is what otherwise made the bar stand still).
+    LaunchedEffect(pulseAlert) {
+        withContext(FullMotionDurationScale) {
+            if (pulseAlert) {
+                pulse.animateTo(
+                    targetValue = PULSE_MAX_ALPHA,
+                    animationSpec = infiniteRepeatable(
+                        animation = tween(durationMillis = PULSE_HALF_CYCLE_MILLIS, easing = LinearEasing),
+                        repeatMode = RepeatMode.Reverse,
+                    ),
+                )
+            } else {
+                pulse.animateTo(0f, animationSpec = tween(durationMillis = PULSE_STOP_MILLIS))
+            }
         }
     }
 
