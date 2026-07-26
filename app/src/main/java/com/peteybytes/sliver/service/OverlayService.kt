@@ -452,6 +452,8 @@ class OverlayService : Service() {
                         reduceMotion = reduceMotion,
                         pulseAlert = pulseAlert,
                         cpuTempCelsius = snapshot.cpuTempCelsius,
+                        gpuTempCelsius = snapshot.gpuTempCelsius,
+                        temperatureUnit = liveSettings.temperatureUnit,
                         fpsEstimate = fps,
                         onTap = { onSliverTap() },
                         onVerticalDrag = { deltaPx -> onVerticalDrag(deltaPx) },
@@ -1085,6 +1087,23 @@ class OverlayService : Service() {
     }
 
     /**
+     * User confirmed deleting the active profile (feedback-round-2 profile-delete UI) in the Mapping
+     * tab's [ShelfModal] confirmation. The target profile id is re-read fresh via
+     * [SettingsRepository.currentProfilesState] at write time (not a cached field) — same rationale
+     * as [onRenameActiveProfileRequested]: a rare, tap-driven action, so a fresh suspend read here
+     * is simpler than threading an always-live "current active profile id" field for one call site.
+     * `SettingsRepository.deleteProfile` reassigns [ProfilesState.activeProfileId] to a remaining
+     * profile (via `ProfileDeletion.delete`); the live `profilesState` collection then re-renders
+     * the tab with that new active profile.
+     */
+    private fun onDeleteActiveProfileRequested() {
+        serviceScope?.launch {
+            val activeProfileId = settingsRepository.currentProfilesState().activeProfileId
+            settingsRepository.deleteProfile(activeProfileId)
+        }
+    }
+
+    /**
      * Snap-open animation: ~300 ms decelerate ([FastOutSlowInEasing], Compose's standard
      * decelerate-style curve). Task 18 (AC9): when system reduced-motion is on, the ~300 ms slide is
      * disabled — the panel jumps straight to fully open (verify line: "reduced-motion disables
@@ -1226,6 +1245,7 @@ class OverlayService : Service() {
                         tempAlertThresholdCelsius = liveSettings.tempAlertThresholdCelsius,
                         onTempAlertEnabledChange = { enabled -> onTempAlertEnabledChanged(enabled) },
                         onTempAlertThresholdChange = { threshold -> onTempAlertThresholdChanged(threshold) },
+                        temperatureUnit = liveSettings.temperatureUnit,
                         isLandscape = isLandscapeForShelf,
                         profilesState = liveProfilesState,
                         mappingEnabled = liveSettings.mappingEnabled,
@@ -1244,6 +1264,7 @@ class OverlayService : Service() {
                         shelfSizingMode = liveSettings.shelfSizingMode,
                         onShelfSizingModeChange = { mode -> onShelfSizingModeChanged(mode) },
                         onRenameActiveProfile = { name -> onRenameActiveProfileRequested(name) },
+                        onDeleteActiveProfile = { onDeleteActiveProfileRequested() },
                         onTextInputVisibilityChange = { visible -> setShelfWindowFocusable(visible) },
                     )
                 }

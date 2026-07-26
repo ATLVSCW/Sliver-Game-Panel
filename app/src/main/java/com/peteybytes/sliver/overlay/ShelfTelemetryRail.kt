@@ -7,9 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -19,16 +17,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.peteybytes.sliver.data.model.TemperatureUnit
 import com.peteybytes.sliver.ui.theme.DrawerDivider
 import com.peteybytes.sliver.ui.theme.DrawerPanel
-import com.peteybytes.sliver.ui.theme.Ink
 import com.peteybytes.sliver.ui.theme.InkFaint
 import com.peteybytes.sliver.ui.theme.MetricBand
 import com.peteybytes.sliver.ui.theme.MetricValueCompact
 import com.peteybytes.sliver.ui.theme.metricBandFor
-import com.peteybytes.sliver.ui.theme.MonoCaption
 import com.peteybytes.sliver.ui.theme.MonoLabel
-import com.peteybytes.sliver.ui.theme.SilverHi
 import com.peteybytes.sliver.ui.theme.color
 import com.peteybytes.sliver.telemetry.TelemetrySnapshot
 
@@ -151,8 +147,10 @@ fun shelfTelemetryFrom(
  * "vertical strip down the drawer's game-facing edge showing at-a-glance metrics ... always
  * visible while the drawer is open regardless of active tab". Matches
  * `drawer-stats-mockup.html`/`drawer-open-mockup.html`'s shared `.rail` markup: FPS micro-bar, a
- * divider, CPU/GPU/Batt temp micro-bars, another divider, then the MEM% dial (CPU load % was
- * removed per the toggle-revamp spec — see [TelemetrySnapshot]'s doc comment).
+ * divider, then CPU/GPU/Batt temp micro-bars followed directly by the RAM micro-bar (grouped with
+ * the temps, no divider). The old MEM% ring/dial was retired in favor of a band-colored RAM
+ * micro-bar so every rail cell renders the same way (CPU load % was removed earlier per the
+ * toggle-revamp spec — see [TelemetrySnapshot]'s doc comment).
  *
  * This composable is placed by the caller ([ShelfPanel]) on whichever physical edge of the panel
  * faces the game — see [ShelfPanel]'s doc comment for that edge-resolution logic; this composable
@@ -163,7 +161,11 @@ fun shelfTelemetryFrom(
  *   happens).
  */
 @Composable
-fun ShelfTelemetryRail(telemetry: ShelfTelemetry, modifier: Modifier = Modifier) {
+fun ShelfTelemetryRail(
+    telemetry: ShelfTelemetry,
+    modifier: Modifier = Modifier,
+    temperatureUnit: TemperatureUnit = TemperatureUnit.CELSIUS,
+) {
     Column(
         modifier = modifier
             .width(RAIL_WIDTH_DP)
@@ -185,24 +187,28 @@ fun ShelfTelemetryRail(telemetry: ShelfTelemetry, modifier: Modifier = Modifier)
         RailDivider()
         RailMicroBarCell(
             label = "CPU",
-            valueText = "${formatTelemetryValue(telemetry.cpuTempC.value, decimals = 1)}°C",
+            valueText = formatTemperature(telemetry.cpuTempC.value, temperatureUnit, decimals = 1, unitLetter = true),
             reading = telemetry.cpuTempC,
             fraction = tempFraction(telemetry.cpuTempC.value),
         )
         RailMicroBarCell(
             label = "GPU",
-            valueText = "${formatTelemetryValue(telemetry.gpuTempC.value, decimals = 1)}°C",
+            valueText = formatTemperature(telemetry.gpuTempC.value, temperatureUnit, decimals = 1, unitLetter = true),
             reading = telemetry.gpuTempC,
             fraction = tempFraction(telemetry.gpuTempC.value),
         )
         RailMicroBarCell(
             label = "BATT",
-            valueText = "${formatTelemetryValue(telemetry.battTempC.value, decimals = 1)}°C",
+            valueText = formatTemperature(telemetry.battTempC.value, temperatureUnit, decimals = 1, unitLetter = true),
             reading = telemetry.battTempC,
             fraction = tempFraction(telemetry.battTempC.value),
         )
-        RailDivider()
-        RailDialCell(label = "MEM %", reading = telemetry.ramUsedPct)
+        RailMicroBarCell(
+            label = "RAM",
+            valueText = "${(telemetry.ramUsedPct.value ?: 0f).toInt()}%",
+            reading = telemetry.ramUsedPct,
+            fraction = (telemetry.ramUsedPct.value ?: 0f) / 100f,
+        )
     }
 }
 
@@ -268,49 +274,5 @@ private fun MicroBar(fraction: Float, color: Color) {
                 .width(40.dp * fraction.coerceIn(0f, 1f))
                 .background(color),
         )
-    }
-}
-
-@Composable
-private fun RailDialCell(label: String, reading: TelemetryReading) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Dial(percent = reading.value, color = reading.band.color())
-        Text(text = label, style = MonoLabel, color = InkFaint, textAlign = TextAlign.Center)
-    }
-}
-
-/**
- * A small ring dial approximating the mockup's `.dial{background:conic-gradient(...)}`. Compose
- * has no direct conic-gradient background, so this uses a simple filled circle in the metric's
- * band color behind a smaller silver "hole" circle, with the percent digit centered on top — a
- * legible approximation rather than a pixel-perfect conic sweep (see task note for what's exact vs
- * approximated). A null [percent] (source unavailable this poll, e.g. `MemoryInfo` reporting a
- * zero total) renders "-" instead of a digit; "n/a" doesn't fit legibly inside the 28dp inner
- * circle at this type scale, so "-" is used here specifically (the rail's temp/FPS cells, which
- * have room for full text, use [formatTelemetryValue]'s "n/a").
- */
-@Composable
-private fun Dial(percent: Float?, color: Color) {
-    Box(
-        modifier = Modifier
-            .size(36.dp)
-            .clip(CircleShape)
-            .background(color.copy(alpha = 0.85f)),
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(28.dp)
-                .clip(CircleShape)
-                .background(SilverHi),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = percent?.toInt()?.toString() ?: "-",
-                style = MonoCaption,
-                color = Ink,
-                textAlign = TextAlign.Center,
-            )
-        }
     }
 }
