@@ -85,6 +85,23 @@ data class ProfilesState(
     val profiles: List<Profile> = listOf(DEFAULT_PROFILE),
     val activeProfileId: String = DEFAULT_PROFILE.id,
 ) {
+    /**
+     * Enforces the "there is always at least one profile" invariant. If [profiles] is empty, returns
+     * a state holding a single fresh [DEFAULT_PROFILE] as the active profile; otherwise returns
+     * `this` unchanged. Applied at the deserialization boundary
+     * ([ProfilesStateSerializer.readFrom]) so no loaded/migrated state can ever present an empty
+     * profile list to the UI. This is the guarantee that lets [ProfileDeletion] drop its old
+     * "Default is permanently undeletable" special case: Default can now be deleted like any other
+     * profile (as long as it isn't the last one), and if the list somehow reaches empty a new
+     * Default is recreated here.
+     */
+    fun ensureNonEmpty(): ProfilesState =
+        if (profiles.isEmpty()) {
+            ProfilesState(profiles = listOf(DEFAULT_PROFILE), activeProfileId = DEFAULT_PROFILE_ID)
+        } else {
+            this
+        }
+
     companion object {
         /**
          * Fixed (not random) id/name for the seeded first-run default profile, so

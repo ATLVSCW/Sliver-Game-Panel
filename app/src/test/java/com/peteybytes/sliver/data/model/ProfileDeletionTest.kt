@@ -18,9 +18,29 @@ class ProfileDeletionTest {
     )
 
     @Test
-    fun `Default profile is protected even when others exist`() {
-        assertFalse(ProfileDeletion.canDelete(state, DEFAULT_PROFILE_ID))
-        assertEquals(state, ProfileDeletion.delete(state, DEFAULT_PROFILE_ID))
+    fun `Default profile is deletable when other profiles exist`() {
+        assertTrue(ProfileDeletion.canDelete(state, DEFAULT_PROFILE_ID))
+        val result = ProfileDeletion.delete(state, DEFAULT_PROFILE_ID)
+        assertEquals(listOf(racing, shooter), result.profiles)
+        // Active was Default; it gets reassigned to the first remaining profile.
+        assertEquals(racing.id, result.activeProfileId)
+    }
+
+    @Test
+    fun `the only profile is never deletable even if it is the Default`() {
+        val single = ProfilesState(profiles = listOf(default), activeProfileId = DEFAULT_PROFILE_ID)
+        assertFalse(ProfileDeletion.canDelete(single, DEFAULT_PROFILE_ID))
+        assertEquals(single, ProfileDeletion.delete(single, DEFAULT_PROFILE_ID))
+    }
+
+    @Test
+    fun `the only profile is never deletable even after it has been renamed`() {
+        val renamed = ProfilesState(
+            profiles = listOf(default.copy(name = "My setup")),
+            activeProfileId = DEFAULT_PROFILE_ID,
+        )
+        assertFalse(ProfileDeletion.canDelete(renamed, DEFAULT_PROFILE_ID))
+        assertEquals(renamed, ProfileDeletion.delete(renamed, DEFAULT_PROFILE_ID))
     }
 
     @Test

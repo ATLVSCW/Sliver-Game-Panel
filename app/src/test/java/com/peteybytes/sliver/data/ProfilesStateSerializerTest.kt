@@ -142,6 +142,23 @@ class ProfilesStateSerializerTest {
     }
 
     @Test
+    fun `an empty persisted profile list is re-seeded with a Default on read`() = runTest {
+        val dir = createTempDirectory("sliver-profiles-empty-test").toFile()
+        // Simulate a hand-edited / migrated file whose profile list somehow became empty — the
+        // "always at least one profile" invariant must be restored on read (ensureNonEmpty).
+        File(dir, "profiles.json").writeText("""{"profiles":[],"activeProfileId":"stale-id"}""")
+
+        val readBack = readPersistedState(dir)
+
+        val onlyProfile = readBack.profiles.single()
+        assertEquals(ProfilesState.DEFAULT_PROFILE_ID, onlyProfile.id)
+        assertEquals(ProfilesState.DEFAULT_PROFILE_NAME, onlyProfile.name)
+        assertEquals(ProfilesState.DEFAULT_PROFILE_ID, readBack.activeProfileId)
+
+        dir.deleteRecursively()
+    }
+
+    @Test
     fun `target add, update, and remove persist across restart`() = runTest {
         val dir = createTempDirectory("sliver-profiles-target-mutate-test").toFile()
         val store = newProfilesStore(dir)

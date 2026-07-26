@@ -101,8 +101,8 @@ import kotlinx.coroutines.delay
  * @param onDeleteActiveProfile invoked when the user confirms deleting the active profile in the
  *   [ShelfModal] confirmation; the caller persists via `SettingsRepository.deleteProfile` against
  *   whichever profile is active at write time. The Delete action is shown only when
- *   [ProfileDeletion.canDelete] is true for the active profile (hidden for the protected Default and
- *   the last remaining profile), so this is never invoked for a non-deletable profile.
+ *   [ProfileDeletion.canDelete] is true for the active profile (hidden for the last remaining
+ *   profile), so this is never invoked for a non-deletable profile.
  * @param onTextInputVisibilityChange invoked `true` while [NamePromptDialog] (create/rename) is
  *   showing its text field, `false` when it's dismissed. The shelf window is normally
  *   `FLAG_NOT_FOCUSABLE` (it must never steal input focus from the game — see
@@ -209,7 +209,7 @@ fun ShelfMappingTab(
 
     // Guard on canDeleteActive as well as activeProfile: if the state changes underneath (e.g. the
     // profile count drops to 1) while this dialog is open, the confirm becomes inert rather than
-    // deleting a now-protected profile — canDelete is the same gate that hid the Delete action.
+    // deleting the last remaining profile — canDelete is the same gate that hid the Delete action.
     if (showDeleteDialog && activeProfile != null && canDeleteActive) {
         DeleteProfileDialog(
             profileName = activeProfile.name,
@@ -299,7 +299,7 @@ private fun ProfileSelectorCard(
                 TextActionLabel(text = "Rename", onClick = onRenameClick)
                 TextActionLabel(text = "+ New profile", onClick = onNewProfileClick)
                 // Shown only when the active profile is deletable (ProfileDeletion.canDelete):
-                // hidden for the protected Default and the last remaining profile.
+                // hidden for the last remaining profile (there must always be at least one).
                 if (canDelete) {
                     TextActionLabel(text = "Delete", onClick = onDeleteClick)
                 }
