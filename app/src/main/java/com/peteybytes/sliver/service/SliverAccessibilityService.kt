@@ -88,7 +88,7 @@ class SliverAccessibilityService : AccessibilityService() {
      * event after a tap. Only gates the *visual* flash; the tap itself always dispatches.
      */
     @Volatile
-    private var confirmationFlashEnabledCache: Boolean = true
+    private var confirmationFlashEnabledCache: Boolean = false
 
     /**
      * Main-thread handler used to post [dispatchGesture] off the key-dispatch thread (see the class

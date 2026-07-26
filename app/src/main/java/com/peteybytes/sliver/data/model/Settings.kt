@@ -107,17 +107,35 @@ data class Settings(
     val mappingEnabled: Boolean = false,
     /**
      * Whether a tap dispatched by a bound controller press (task P5) shows a brief spectral-violet
-     * confirmation flash at the tapped on-screen point. Per spec.md AC10 ("shows a violet
-     * confirmation flash at the icon") and this task's brief ("optional violet confirmation flash
-     * (default on)"), so this **defaults to `true`** — the flash is the canonical CONTEXT.md
-     * "alive = violet" pressed/confirmation cue, on unless the user turns it off.
+     * confirmation flash at the tapped on-screen point.
+     *
+     * **Defaults to `false`.** The flash is fully built and wired, but is disabled by default and
+     * has no UI to enable it — the user opted not to see it. Kept as a settable flag (rather than
+     * deleting the flash code) so it can be re-enabled in a future build by flipping this default or
+     * adding a UI toggle, with no other code change.
      *
      * Only governs the *visual* flash: the tap itself (the actual `dispatchGesture`) always fires on
      * a bound press regardless of this flag — turning the flash off makes bound presses silent, not
      * inert. Gated at emit time in `SliverAccessibilityService` (it only emits the flash event when
      * this is on), so `OverlayService`'s flash renderer stays a dumb "event in, flash out" consumer.
      */
-    val confirmationFlashEnabled: Boolean = true,
+    val confirmationFlashEnabled: Boolean = false,
+    /**
+     * Whether the placement editor lets the user resize a target's circle radius — the pinch gesture
+     * and the selected circle's +/- stepper.
+     *
+     * **Defaults to `false`.** The resize functionality is fully built, but is disabled by default
+     * and has no UI to enable it: a target's dispatched tap always fires at the circle's *center*
+     * regardless of radius (radius only sizes the — now off-by-default — confirmation flash), so
+     * resizing has no functional effect on aim and is hidden to avoid confusion. Kept as a settable
+     * flag (rather than deleting the resize code) so it can be re-enabled in a future build if radius
+     * ever gains functional meaning.
+     *
+     * When `false`, the editor hides the selected circle's stepper and the pinch gesture is a no-op;
+     * freshly added circles keep the default radius. Dragging, selection, and label editing are
+     * unaffected, and any stored radius still round-trips.
+     */
+    val tapRadiusResizable: Boolean = false,
     /**
      * Vertical position of the collapsed sliver along its docked edge, persisted **per
      * orientation** (task 8) since portrait and landscape screens have different usable heights

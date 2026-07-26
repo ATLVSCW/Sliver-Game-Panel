@@ -76,10 +76,21 @@ HTML mockups (`sliver-closed-mockup.html`, `drawer-open-mockup.html`,
 ## Mapping (Phase 2)
 
 - **Target** — a saved on-screen tap point belonging to a profile. Stores: normalized center
-  coordinate (per orientation), radius, keycode(s), optional label. Invisible during play.
+  coordinate (per orientation), radius, keycode(s), optional label. Invisible during play. The
+  dispatched tap always fires at the target's **center** regardless of radius; radius only sizes
+  the confirmation flash (so radius is presentational, not aim-widening — see
+  **Tap radius resizability** below).
 - **Profile / map profile** — a named, standalone map of targets. Global (a single flat list
   shared across the whole app), not tied to any emulator. Renamable; one is active at a time.
   Deletable except the protected built-in Default; the last remaining profile is never deletable.
+- **Tap radius resizability** — a global setting (`Settings.tapRadiusResizable`, default `false`)
+  governing whether the placement editor lets the user change a circle's radius (pinch + the +/-
+  stepper). Off (default): the stepper pill is hidden, pinch is a no-op, and new circles take the
+  default radius; dragging and label editing are unaffected and stored radii still round-trip. Off
+  by default (with **no UI to enable it**) because radius currently has no functional effect on aim —
+  the tap fires at the circle's center regardless. The resize code is kept, only gated, so it can be
+  re-enabled later if radius ever gains meaning. Read once at editor-open time in
+  `OverlayService.openPlacementEditor` and passed into `PlacementEditor`.
 - **Screen adapter / Key adapter** — the placement editor. "Key adapter" is the drawer button
   that launches it; it opens the floating **mapping toolbar** over the game for placing circles.
 - **Mapping toolbar** — the small, movable floating bar shown over the game during editing
@@ -89,8 +100,11 @@ HTML mockups (`sliver-closed-mockup.html`, `drawer-open-mockup.html`,
 - **Capture layer** — the overlay service's key-event listener for connected game controllers
   (Bluetooth/USB HID). Consumes only currently-enabled bound buttons; all other input passes
   through. Cross-emulator reliability is the project's key open risk.
-- **Confirmation flash** — the optional brief violet flash at a tap point when a bound button
-  fires (toggleable, default on).
+- **Confirmation flash** — the brief violet flash at a tap point when a bound button fires. A global
+  setting (`Settings.confirmationFlashEnabled`), **default `false`** (was `true`), gated in
+  `SliverAccessibilityService` at flash-emit time. Disabled by default with **no UI to enable it** —
+  the user opted not to see it; the flash code is kept, only gated, so it can be re-enabled later.
+  Only the *visual* flash is gated — the tap itself always dispatches regardless.
 
 ## Theme — "silver & spectral violet"
 

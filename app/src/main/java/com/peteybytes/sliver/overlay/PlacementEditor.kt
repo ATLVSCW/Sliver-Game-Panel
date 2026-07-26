@@ -84,6 +84,9 @@ private const val EDITOR_FADE_MILLIS = 180
  *
  * @param controller the session state holder (see its doc comment for the key-capture scope note).
  * @param reduceMotion AC9: when true the appearance fade is dropped (snaps straight to visible).
+ * @param radiusResizable `Settings.tapRadiusResizable`. When false (the default), the selected
+ *   circle's stepper is hidden and pinch-resize is a no-op — resize is dormant, off by default, with
+ *   no UI to enable it. Dragging, selection, and label editing are unaffected.
  * @param onDone invoked when the toolbar's Done is tapped — the caller ([OverlayService]) persists
  *   [PlacementEditorController.buildTargets], tears down this window, and reopens the drawer.
  */
@@ -91,6 +94,7 @@ private const val EDITOR_FADE_MILLIS = 180
 fun PlacementEditor(
     controller: PlacementEditorController,
     reduceMotion: Boolean,
+    radiusResizable: Boolean,
     onDone: () -> Unit,
 ) {
     val density = LocalDensity.current
@@ -143,7 +147,13 @@ fun PlacementEditor(
                 selected = controller.selectedId == circle.id,
                 onSelect = { controller.select(circle.id) },
                 onMove = { dx, dy -> controller.moveSelected(dx, dy) },
-                onPinch = { zoom -> controller.pinchSelected(zoom) },
+                // Pinch-resize is gated on the dormant tap-radius-resize setting (default off): when
+                // disabled it's a no-op, so a second finger just co-drags rather than scaling.
+                onPinch = if (radiusResizable) {
+                    { zoom -> controller.pinchSelected(zoom) }
+                } else {
+                    {}
+                },
                 onRelease = {
                     controller.deleteIfInZone(circle, zoneLeftPx, zoneTopPx, zoneRightPx, zoneBottomPx)
                 },
@@ -151,9 +161,11 @@ fun PlacementEditor(
         }
 
         // Selected circle's stepper + label panel (pinch's non-gesture twin, plus label editing).
+        // The stepper row is hidden when radius resize is off; label editing always stays.
         controller.selected?.let { sel ->
             SelectedCirclePanel(
                 circle = sel,
+                showStepper = radiusResizable,
                 densityToDp = { px -> with(density) { px.toDp().value } },
                 onStep = { grow -> controller.stepSelected(grow) },
                 onLabelChange = { controller.setSelectedLabel(it) },
@@ -281,6 +293,7 @@ private fun PlacedCircle(
 @Composable
 private fun SelectedCirclePanel(
     circle: EditorCircle,
+    showStepper: Boolean,
     densityToDp: (Float) -> Float,
     onStep: (Boolean) -> Unit,
     onLabelChange: (String) -> Unit,
@@ -295,13 +308,16 @@ private fun SelectedCirclePanel(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                StepperButton(symbol = "−", onClick = { onStep(false) })
-                Text(text = "r $radiusDp", style = MonoLabel, color = Ink, fontWeight = FontWeight.Bold)
-                StepperButton(symbol = "+", onClick = { onStep(true) })
+            // Radius stepper: shown only when tap-radius resize is enabled (dormant, default off).
+            if (showStepper) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    StepperButton(symbol = "−", onClick = { onStep(false) })
+                    Text(text = "r $radiusDp", style = MonoLabel, color = Ink, fontWeight = FontWeight.Bold)
+                    StepperButton(symbol = "+", onClick = { onStep(true) })
+                }
             }
             OutlinedTextField(
                 value = circle.label,
