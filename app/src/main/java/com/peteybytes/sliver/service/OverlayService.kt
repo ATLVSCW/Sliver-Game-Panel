@@ -857,6 +857,13 @@ class OverlayService : Service() {
         )
         editorController = controller
 
+        // Dormant tap-radius-resize setting (default off, no UI): read once at open time — same
+        // synchronous read pattern as `currentProfilesState()` above. There's no UI to change it
+        // while the editor is open, so a one-shot read needs no live collection.
+        val radiusResizable = runCatching {
+            kotlinx.coroutines.runBlocking { settingsRepository.currentSettings() }
+        }.getOrNull()?.tapRadiusResizable ?: false
+
         val reduceMotion = reducedMotionActive(this)
         val owner = OverlayLifecycleOwner()
         val composeView = ComposeView(this).apply {
@@ -865,6 +872,7 @@ class OverlayService : Service() {
                     PlacementEditor(
                         controller = controller,
                         reduceMotion = reduceMotion,
+                        radiusResizable = radiusResizable,
                         onDone = { onEditorDone() },
                     )
                 }
