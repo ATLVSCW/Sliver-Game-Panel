@@ -30,7 +30,7 @@
     <string name="onboarding_temp_unit_fahrenheit">°F</string>
 
     <string name="onboarding_device_support_title">Device support</string>
-    <string name="onboarding_device_support_body">Sliver is built for Samsung Galaxy tablets with Snapdragon chips (developed on a Snapdragon Galaxy Tab S10+). On other chipsets — for example MediaTek — the CPU and GPU temperature readouts may be unavailable or incomplete, since those sensors aren\'t always exposed. Everything else still works.</string>
+    <string name="onboarding_device_support_body">Sliver is built for Samsung Galaxy tablets with Snapdragon chips (developed on a Snapdragon Galaxy Tab S9+). On other chipsets — for example MediaTek — the CPU and GPU temperature readouts may be unavailable or incomplete, since those sensors aren\'t always exposed. Everything else still works.</string>
 
     <string name="onboarding_purpose_title">What Sliver is for</string>
     <string name="onboarding_purpose_body">Sliver is a lightweight always-available overlay that keeps live thermal, FPS, and memory readouts plus quick controller-to-screen tap mapping one swipe away while you play — no root, Shizuku, or ADB required. Its accessibility service has a single job: dispatching mapped button presses as on-screen taps, which may also help disabled users who need spare controller buttons mapped to on-screen actions. If you have a good idea for an accessibility use case, or any ideas or requests, please reach out to the creator at pete@peteybytes.com.</string>
