@@ -221,6 +221,10 @@ fun OnboardingScreen(
             }
 
             item {
+                QuickTileAlertCard()
+            }
+
+            item {
                 PermissionCard(
                     title = stringResource(R.string.onboarding_overlay_title),
                     rationale = stringResource(R.string.onboarding_overlay_rationale),
@@ -300,10 +304,6 @@ fun OnboardingScreen(
             }
 
             item {
-                QuickTileAlertCard()
-            }
-
-            item {
                 TemperatureUnitCard(
                     selected = temperatureUnit,
                     onSelect = onTemperatureUnitChange,
@@ -322,10 +322,6 @@ fun OnboardingScreen(
                     title = stringResource(R.string.onboarding_purpose_title),
                     body = stringResource(R.string.onboarding_purpose_body),
                 )
-            }
-
-            item {
-                OfflineStatementCard()
             }
 
             item {
@@ -519,9 +515,8 @@ private fun TemperatureUnitSegment(
 }
 
 /**
- * Plain informational disclaimer card (task 12, AC7): a title + body on the shared [FrostedSurface],
- * mirroring [OfflineStatementCard] exactly (no accent stripe — that treatment is reserved for the
- * quick-tile alert). Used for the device-support and app-purpose disclaimers; copy lives in
+ * Plain informational disclaimer card (task 12, AC7): a title + body on the shared [FrostedSurface].
+ * Used for the device-support and app-purpose disclaimers; copy lives in
  * `strings.xml` under `onboarding_device_support_*` / `onboarding_purpose_*` and is user-refinable.
  */
 @Composable
@@ -536,25 +531,6 @@ private fun DisclaimerCard(title: String, body: String) {
             Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = body,
-                style = SansBody,
-                color = InkSoft,
-            )
-        }
-    }
-}
-
-@Composable
-private fun OfflineStatementCard() {
-    FrostedSurface(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Text(
-                text = stringResource(R.string.onboarding_offline_title),
-                style = SansHeading,
-                color = Ink,
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = stringResource(R.string.onboarding_offline_body),
                 style = SansBody,
                 color = InkSoft,
             )
