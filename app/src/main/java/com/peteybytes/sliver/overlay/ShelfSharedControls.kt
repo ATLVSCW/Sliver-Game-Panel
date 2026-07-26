@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -47,17 +49,24 @@ fun ShelfSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
     } else {
         Modifier.background(DrawerDivider.copy(alpha = 0.5f))
     }
+    // The gesture detector is keyed on Unit so it launches once and is never restarted — a stable
+    // `onCheckedChange` reference (the common case: a toggle wired straight to a caller param) would
+    // otherwise leave the block capturing a stale `checked` forever, so the first tap flips it but
+    // every subsequent tap re-sends the same value and the switch appears stuck until the tab is
+    // re-composed. rememberUpdatedState keeps both reads pointing at the latest recomposition.
+    val currentChecked by rememberUpdatedState(checked)
+    val currentOnCheckedChange by rememberUpdatedState(onCheckedChange)
     Box(
         modifier = Modifier
             .width(38.dp)
             .height(21.dp)
             .clip(RoundedCornerShape(12.dp))
             .then(trackModifier)
-            .pointerInput(onCheckedChange) {
+            .pointerInput(Unit) {
                 awaitEachGesture {
                     awaitFirstDown()
                     val up = waitForUpOrCancellation()
-                    if (up != null) onCheckedChange(!checked)
+                    if (up != null) currentOnCheckedChange(!currentChecked)
                 }
             }
             .padding(2.dp),
