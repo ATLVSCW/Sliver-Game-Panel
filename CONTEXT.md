@@ -12,9 +12,16 @@ HTML mockups (`sliver-closed-mockup.html`, `drawer-open-mockup.html`,
 - **Sliver** — the app. An always-available overlay utility for Android tablets that gives
   emulator users quick access to system telemetry and controller→screen tap mapping without
   root/Shizuku/ADB. Package ID: `com.peteybytes.sliver` (set once, never changed).
-- **Primary device** — Samsung Galaxy Tab S10+ (SM-X820), One UI 8 / Android 16, MediaTek
-  Dimensity 9300+ / Immortalis-G720, no root, locked bootloader. Optimized for this device;
-  telemetry logic stays device-agnostic (manual pickers) so it degrades on other tablets.
+- **Primary device** — Samsung Galaxy Tab S10+, One UI 8 / Android 16, no root, locked
+  bootloader. The user owns two Galaxy Tab S10+ units — one **Snapdragon**, one **MediaTek
+  Dimensity 9300+ / Immortalis-G720** — and runs Sliver on the **Snapdragon** one. On MediaTek,
+  CPU/GPU temperature readouts only partly work; the onboarding disclaimer states Snapdragon
+  support accordingly (`specs/feedback-round-2/spec.md`). Optimized for this device class;
+  telemetry logic stays device-agnostic (manual pickers) so it degrades gracefully elsewhere.
+- **Temperature unit** — telemetry temps are sampled and stored in **Celsius** always; a
+  user setting (`TemperatureUnit`, Celsius/Fahrenheit, default Celsius) governs **display only**,
+  converting every on-screen temp (rail, Stats tab, info-style sliver, temp-alert threshold) at
+  render time (`specs/feedback-round-2/spec.md`).
 - **Odin 2 shelf** — the AYN Odin 2 quick-access overlay that Sliver's interaction model is
   modeled on: a slim edge tab that slides open into a control panel.
 
@@ -23,8 +30,9 @@ HTML mockups (`sliver-closed-mockup.html`, `drawer-open-mockup.html`,
 - **Sliver (collapsed state)** — the slim tab docked to a screen edge. Default is a very thin
   lit line (~2–3 dp wide, ~75 dp tall) carrying the violet glow seam, nearly invisible over
   the game. Canonical dock: right edge, vertically centered.
-- **Info style** — optional wider collapsed style (~24 dp) that shows temp + FPS digits.
-  Off by default; the default thin line shows no text.
+- **Info style** — optional wider collapsed style (~24 dp) that shows three stacked, label-less
+  digits: CPU temp, GPU temp, then FPS (`specs/feedback-round-2/spec.md`). Off by default; the
+  default thin line shows no text.
 - **Hit zone** — the invisible touch/grab target (~24 dp × ~120 dp) extending beyond the drawn
   line so the thin sliver stays easy to grab.
 - **Shelf / Drawer** — the open-state control panel (~260–300 dp wide) that slides out from the
@@ -32,7 +40,10 @@ HTML mockups (`sliver-closed-mockup.html`, `drawer-open-mockup.html`,
   tabs, and controls.
 - **Telemetry rail** — the vertical strip down the drawer's game-facing (left) edge showing the
   at-a-glance metrics (FPS, CPU/GPU/battery temp, RAM %). Always visible while the drawer is open
-  regardless of active tab. The **Stats tab** is the full labeled-bar version of the same metrics.
+  regardless of active tab. Every metric — RAM % included — renders as a horizontal micro-bar;
+  RAM sits directly under battery temp (the old RAM ring/dial was retired,
+  `specs/feedback-round-2/spec.md`). The **Stats tab** is the full labeled-bar version of the same
+  metrics.
   (CPU % was retired — see Stats section below.)
 
 ## Detection & lifecycle
@@ -68,6 +79,7 @@ HTML mockups (`sliver-closed-mockup.html`, `drawer-open-mockup.html`,
   coordinate (per orientation), radius, keycode(s), optional label. Invisible during play.
 - **Profile / map profile** — a named, standalone map of targets. Global (a single flat list
   shared across the whole app), not tied to any emulator. Renamable; one is active at a time.
+  Deletable except the protected built-in Default; the last remaining profile is never deletable.
 - **Screen adapter / Key adapter** — the placement editor. "Key adapter" is the drawer button
   that launches it; it opens the floating **mapping toolbar** over the game for placing circles.
 - **Mapping toolbar** — the small, movable floating bar shown over the game during editing

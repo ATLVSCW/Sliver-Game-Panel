@@ -8,6 +8,7 @@ import com.peteybytes.sliver.data.model.SettingsSerializer
 import com.peteybytes.sliver.data.model.ShelfSizingMode
 import com.peteybytes.sliver.data.model.ShelfTab
 import com.peteybytes.sliver.data.model.SliverStyle
+import com.peteybytes.sliver.data.model.TemperatureUnit
 import com.peteybytes.sliver.data.model.ThermalZoneSelection
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -49,6 +50,7 @@ class SettingsRepositoryTest {
                 cpuZone = "/sys/class/thermal/thermal_zone5",
                 gpuZone = "/sys/class/thermal/thermal_zone9",
             ),
+            temperatureUnit = TemperatureUnit.FAHRENHEIT,
         )
 
         store.updateData { modified }
