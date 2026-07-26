@@ -38,6 +38,12 @@
     <string name="onboarding_offline_title">Fully offline</string>
     <string name="onboarding_offline_body">Sliver declares no INTERNET permission and makes no network requests of any kind. Nothing you do here ever leaves this device.</string>
 
+    <string name="onboarding_contributors_title">Contributors</string>
+    <string name="onboarding_contributors_atlvscw_name">ATLVSCW</string>
+    <string name="onboarding_contributors_atlvscw_role">Creator / Designer / Tester</string>
+    <string name="onboarding_contributors_peteybytes_name">Peteybytes</string>
+    <string name="onboarding_contributors_peteybytes_role">Developer</string>
+
     <string name="onboarding_tab_setup">Setup</string>
 
     <!-- Accessibility service system-settings description (task 6) -->

@@ -327,6 +327,10 @@ fun OnboardingScreen(
             item {
                 OfflineStatementCard()
             }
+
+            item {
+                ContributorsCard()
+            }
         }
     }
 }
@@ -555,5 +559,49 @@ private fun OfflineStatementCard() {
                 color = InkSoft,
             )
         }
+    }
+}
+
+/**
+ * Credits card: a title over a short list of the people behind Sliver, each as a name + role pair.
+ * Built on the shared [FrostedSurface] like the other plain cards (no accent stripe — reserved for
+ * the quick-tile alert). Copy lives in `strings.xml` under `onboarding_contributors_*`.
+ */
+@Composable
+private fun ContributorsCard() {
+    FrostedSurface(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(
+                text = stringResource(R.string.onboarding_contributors_title),
+                style = SansHeading,
+                color = Ink,
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            ContributorRow(
+                name = stringResource(R.string.onboarding_contributors_atlvscw_name),
+                role = stringResource(R.string.onboarding_contributors_atlvscw_role),
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            ContributorRow(
+                name = stringResource(R.string.onboarding_contributors_peteybytes_name),
+                role = stringResource(R.string.onboarding_contributors_peteybytes_role),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ContributorRow(name: String, role: String) {
+    Column {
+        Text(
+            text = name,
+            style = SansBody.copy(fontWeight = FontWeight.Bold),
+            color = Ink,
+        )
+        Text(
+            text = role,
+            style = SansSmall,
+            color = InkSoft,
+        )
     }
 }
