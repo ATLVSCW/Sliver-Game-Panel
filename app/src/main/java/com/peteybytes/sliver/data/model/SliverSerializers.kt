@@ -47,6 +47,9 @@ object ProfilesStateSerializer : Serializer<ProfilesState> {
     override suspend fun readFrom(input: InputStream): ProfilesState {
         return try {
             Json.decodeFromString(ProfilesState.serializer(), input.readBytes().decodeToString())
+                // Guarantee the "always at least one profile" invariant for any loaded/migrated
+                // state, even one hand-edited or written before Default became deletable.
+                .ensureNonEmpty()
         } catch (e: SerializationException) {
             throw CorruptionException("Unable to parse ProfilesState JSON", e)
         }
