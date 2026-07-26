@@ -16,6 +16,25 @@
     <string name="onboarding_accessibility_granted">Enabled</string>
     <string name="onboarding_accessibility_grant_button">Enable</string>
 
+    <string name="onboarding_notifications_title">Notifications</string>
+    <string name="onboarding_notifications_rationale">Sliver runs a foreground service while the overlay is active and shows a persistent status notification so Android keeps it alive. Allowing notifications lets that status appear; nothing else is ever sent.</string>
+    <string name="onboarding_notifications_granted">Allowed</string>
+    <string name="onboarding_notifications_grant_button">Allow</string>
+
+    <string name="onboarding_quicktile_title">Turn Sliver on from the quick-tile</string>
+    <string name="onboarding_quicktile_body">Sliver is switched on and off from its quick-settings tile — swipe down the notification pull-down, find the Sliver tile, and tap it. The overlay appears on top of whatever app is in front; tap the tile again to dismiss it.</string>
+
+    <string name="onboarding_temp_unit_title">Temperature unit</string>
+    <string name="onboarding_temp_unit_rationale">Choose how temperatures are shown across the rail, stats, and alerts. Values are always stored in Celsius; this only changes how they\'re displayed.</string>
+    <string name="onboarding_temp_unit_celsius">°C</string>
+    <string name="onboarding_temp_unit_fahrenheit">°F</string>
+
+    <string name="onboarding_device_support_title">Device support</string>
+    <string name="onboarding_device_support_body">Sliver is built for Samsung Galaxy tablets with Snapdragon chips (developed on a Snapdragon Galaxy Tab S10+). On other chipsets — for example MediaTek — the CPU and GPU temperature readouts may be unavailable or incomplete, since those sensors aren\'t always exposed. Everything else still works.</string>
+
+    <string name="onboarding_purpose_title">What Sliver is for</string>
+    <string name="onboarding_purpose_body">Sliver is a lightweight always-available overlay that keeps live thermal, FPS, and memory readouts plus quick controller-to-screen tap mapping one swipe away while you play — no root, Shizuku, or ADB required. Its accessibility service has a single job: dispatching mapped button presses as on-screen taps, which may also help disabled users who need spare controller buttons mapped to on-screen actions. If you have a good idea for an accessibility use case, or any ideas or requests, please reach out to the creator at pete@peteybytes.com.</string>
+
     <string name="onboarding_offline_title">Fully offline</string>
     <string name="onboarding_offline_body">Sliver declares no INTERNET permission and makes no network requests of any kind. Nothing you do here ever leaves this device.</string>
 

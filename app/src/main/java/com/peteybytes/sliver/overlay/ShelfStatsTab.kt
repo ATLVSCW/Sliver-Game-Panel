@@ -29,6 +29,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import com.peteybytes.sliver.data.model.ShelfSizingMode
 import com.peteybytes.sliver.data.model.SliverStyle
+import com.peteybytes.sliver.data.model.TemperatureUnit
 import com.peteybytes.sliver.ui.theme.DrawerDivider
 import com.peteybytes.sliver.ui.theme.Ink
 import com.peteybytes.sliver.ui.theme.InkFaint
@@ -94,6 +95,7 @@ fun ShelfStatsTab(
     tempAlertThresholdCelsius: Float = 45.0f,
     onTempAlertEnabledChange: (Boolean) -> Unit = {},
     onTempAlertThresholdChange: (Float) -> Unit = {},
+    temperatureUnit: TemperatureUnit = TemperatureUnit.CELSIUS,
     sliverStyle: SliverStyle = SliverStyle.THIN_LINE,
     onSliverStyleChange: (SliverStyle) -> Unit = {},
     opacityWhenIdle: Float = 1.0f,
@@ -101,6 +103,19 @@ fun ShelfStatsTab(
     shelfSizingMode: ShelfSizingMode = ShelfSizingMode.FULL_HEIGHT,
     onShelfSizingModeChange: (ShelfSizingMode) -> Unit = {},
 ) {
+    // CPU/GPU/Battery temp rows keep their two-tone split — the numeric value in the MetricValue
+    // style, the unit hanging in the faint MonoCaption style — exactly as the pre-unit
+    // value("41.5") + " °C" pairing did. Only now the value is converted for display and the suffix
+    // follows [temperatureUnit]. formatTemperature isn't used for the value here because it always
+    // emits the degree sign, which lives in the suffix in this layout; the value must stay
+    // degree-free to avoid a doubled "°". Bands/fractions stay driven by the raw Celsius readings.
+    val tempUnitSuffix = if (temperatureUnit == TemperatureUnit.CELSIUS) " °C" else " °F"
+    val displayTemp: (Float?) -> String = { celsius ->
+        formatTelemetryValue(
+            celsius?.let { if (temperatureUnit == TemperatureUnit.FAHRENHEIT) celsiusToFahrenheit(it) else it },
+            decimals = 1,
+        )
+    }
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -111,22 +126,22 @@ fun ShelfStatsTab(
         FpsHeroRow(telemetry.fps)
         StatBarRow(
             label = "CPU temp",
-            valueText = formatTelemetryValue(telemetry.cpuTempC.value, decimals = 1),
-            unitText = " °C",
+            valueText = displayTemp(telemetry.cpuTempC.value),
+            unitText = tempUnitSuffix,
             fraction = tempFraction(telemetry.cpuTempC.value),
             color = telemetry.cpuTempC.band.color(),
         )
         StatBarRow(
             label = "GPU temp",
-            valueText = formatTelemetryValue(telemetry.gpuTempC.value, decimals = 1),
-            unitText = " °C",
+            valueText = displayTemp(telemetry.gpuTempC.value),
+            unitText = tempUnitSuffix,
             fraction = tempFraction(telemetry.gpuTempC.value),
             color = telemetry.gpuTempC.band.color(),
         )
         StatBarRow(
             label = "Battery temp",
-            valueText = formatTelemetryValue(telemetry.battTempC.value, decimals = 1),
-            unitText = " °C",
+            valueText = displayTemp(telemetry.battTempC.value),
+            unitText = tempUnitSuffix,
             fraction = tempFraction(telemetry.battTempC.value),
             color = telemetry.battTempC.band.color(),
         )
@@ -141,6 +156,7 @@ fun ShelfStatsTab(
         TempAlertRow(
             enabled = tempAlertEnabled,
             thresholdCelsius = tempAlertThresholdCelsius,
+            temperatureUnit = temperatureUnit,
             onEnabledChange = onTempAlertEnabledChange,
             onThresholdChange = onTempAlertThresholdChange,
         )
@@ -281,11 +297,12 @@ private fun FpsHeroRow(fps: TelemetryReading) {
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column {
-                Text(text = "FRAME RATE", style = MonoLabel, color = InkFaint)
-                Text(text = "display-smoothness estimate", style = MonoCaption, color = InkFaint)
-            }
+            // Number-first: the FPS reading is the prominent hero value, with a single compact
+            // caption honestly flagging it as an estimate (a Choreographer display-smoothness
+            // estimate, not the emulator's true framerate). The number leads the row so it is always
+            // visible — the caption takes the remaining space and never pushes the number off-row.
             Text(text = formatTelemetryValue(fps.value, decimals = 1), style = MetricHero, color = fps.band.color())
+            Text(text = "FPS · estimate", style = MonoCaption, color = InkFaint)
         }
     }
 }
@@ -345,6 +362,7 @@ private fun StatBarRow(
 private fun TempAlertRow(
     enabled: Boolean,
     thresholdCelsius: Float,
+    temperatureUnit: TemperatureUnit,
     onEnabledChange: (Boolean) -> Unit,
     onThresholdChange: (Float) -> Unit,
 ) {
@@ -358,7 +376,7 @@ private fun TempAlertRow(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(text = "Temp alert", style = MonoLabel, color = Ink)
                     Text(
-                        text = "Pulse sliver above ${thresholdCelsius.toInt()} °C",
+                        text = "Pulse sliver above ${formatTemperature(thresholdCelsius, temperatureUnit, decimals = 0, unitLetter = true)}",
                         style = MonoCaption,
                         color = InkFaint,
                     )
@@ -368,6 +386,7 @@ private fun TempAlertRow(
             if (enabled) {
                 TempAlertThresholdStepper(
                     thresholdCelsius = thresholdCelsius,
+                    temperatureUnit = temperatureUnit,
                     onThresholdChange = onThresholdChange,
                 )
             }
@@ -384,6 +403,7 @@ private fun TempAlertRow(
 @Composable
 private fun TempAlertThresholdStepper(
     thresholdCelsius: Float,
+    temperatureUnit: TemperatureUnit,
     onThresholdChange: (Float) -> Unit,
 ) {
     Row(
@@ -396,7 +416,7 @@ private fun TempAlertThresholdStepper(
             onClick = { onThresholdChange(TempAlertMath.nextThresholdCelsius(thresholdCelsius, deltaSteps = -1)) },
         )
         Text(
-            text = "${thresholdCelsius.toInt()} °C",
+            text = formatTemperature(thresholdCelsius, temperatureUnit, decimals = 0, unitLetter = true),
             style = MetricValue,
             color = Ink,
             modifier = Modifier.weight(1f),

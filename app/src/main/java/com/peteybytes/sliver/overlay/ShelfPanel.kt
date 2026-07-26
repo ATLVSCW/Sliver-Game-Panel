@@ -13,9 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,12 +38,12 @@ import com.peteybytes.sliver.data.model.ProfilesState
 import com.peteybytes.sliver.data.model.ShelfSizingMode
 import com.peteybytes.sliver.data.model.ShelfTab
 import com.peteybytes.sliver.data.model.SliverStyle
+import com.peteybytes.sliver.data.model.TemperatureUnit
 import com.peteybytes.sliver.ui.theme.DrawerDivider
 import com.peteybytes.sliver.ui.theme.DrawerPanel
 import com.peteybytes.sliver.ui.theme.FrostedSurface
 import com.peteybytes.sliver.ui.theme.Ink
 import com.peteybytes.sliver.ui.theme.InkFaint
-import com.peteybytes.sliver.ui.theme.MonoCaption
 import com.peteybytes.sliver.ui.theme.MonoLabel
 import com.peteybytes.sliver.ui.theme.SansHeading
 import com.peteybytes.sliver.ui.theme.Spectral
@@ -124,6 +122,10 @@ private const val DEFAULT_TEMP_ALERT_THRESHOLD_C = 45.0f
  * @param onTempAlertThresholdChange invoked once per stepper tap with the new threshold value
  *   (already computed/clamped by [TempAlertMath.nextThresholdCelsius]); the caller persists the
  *   same way as [onTempAlertEnabledChange].
+ * @param temperatureUnit task 2: current `Settings.temperatureUnit`, live-collected by the caller
+ *   the same way [tempAlertEnabled] is. Threaded to the telemetry rail's temp cells and the Stats
+ *   tab's temp rows + temp-alert display, which convert the Celsius-stored values for display only
+ *   (bands/thresholds stay entirely in Celsius) — see [ShelfTelemetryRail]/[ShelfStatsTab].
  * @param profilesState task P2: live `ProfilesState` (task P1's persistence model), collected by
  *   the caller the same way [telemetry]/[tempAlertEnabled] are — see [ShelfMappingTab]'s matching
  *   parameter doc comment. Drives the Mapping tab's profile selector and active-profile targets
@@ -143,6 +145,8 @@ private const val DEFAULT_TEMP_ALERT_THRESHOLD_C = 45.0f
  * @param onRenameActiveProfile task P2: invoked with an already-validated, trimmed new name when
  *   the user confirms renaming the active profile; the caller persists via
  *   `SettingsRepository.renameProfile`.
+ * @param onDeleteActiveProfile invoked when the user confirms deleting the active profile in the
+ *   Mapping tab's confirmation modal; the caller persists via `SettingsRepository.deleteProfile`.
  * @param onTextInputVisibilityChange forwarded straight through to [ShelfMappingTab] — see its
  *   matching parameter doc comment for the shelf-window-focusability fix this drives.
  * @param isLandscape task P6 (AC13): the device's current orientation, read once by the caller at
@@ -180,6 +184,7 @@ fun ShelfPanel(
     tempAlertThresholdCelsius: Float = DEFAULT_TEMP_ALERT_THRESHOLD_C,
     onTempAlertEnabledChange: (Boolean) -> Unit = {},
     onTempAlertThresholdChange: (Float) -> Unit = {},
+    temperatureUnit: TemperatureUnit = TemperatureUnit.CELSIUS,
     profilesState: ProfilesState = ProfilesState(),
     mappingEnabled: Boolean = false,
     onMappingEnabledChange: (Boolean) -> Unit = {},
@@ -187,6 +192,7 @@ fun ShelfPanel(
     onSwitchProfile: (String) -> Unit = {},
     onCreateProfile: (String) -> Unit = {},
     onRenameActiveProfile: (String) -> Unit = {},
+    onDeleteActiveProfile: () -> Unit = {},
     onTextInputVisibilityChange: (Boolean) -> Unit = {},
     isLandscape: Boolean = false,
     sliverStyle: SliverStyle = SliverStyle.THIN_LINE,
@@ -254,7 +260,7 @@ fun ShelfPanel(
             val railFirst = dockSide == DockSide.RIGHT
             Row(modifier = Modifier.fillMaxSize()) {
                 if (railFirst) {
-                    ShelfTelemetryRail(telemetry = telemetry)
+                    ShelfTelemetryRail(telemetry = telemetry, temperatureUnit = temperatureUnit)
                     RailSeparator()
                 }
                 Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
@@ -276,6 +282,7 @@ fun ShelfPanel(
                                 tempAlertThresholdCelsius = tempAlertThresholdCelsius,
                                 onTempAlertEnabledChange = onTempAlertEnabledChange,
                                 onTempAlertThresholdChange = onTempAlertThresholdChange,
+                                temperatureUnit = temperatureUnit,
                                 sliverStyle = sliverStyle,
                                 onSliverStyleChange = onSliverStyleChange,
                                 opacityWhenIdle = opacityWhenIdle,
@@ -292,6 +299,7 @@ fun ShelfPanel(
                                 onSwitchProfile = onSwitchProfile,
                                 onCreateProfile = onCreateProfile,
                                 onRenameActiveProfile = onRenameActiveProfile,
+                                onDeleteActiveProfile = onDeleteActiveProfile,
                                 onTextInputVisibilityChange = onTextInputVisibilityChange,
                                 isLandscape = isLandscape,
                                 modifier = Modifier.fillMaxSize(),
@@ -301,7 +309,7 @@ fun ShelfPanel(
                 }
                 if (!railFirst) {
                     RailSeparator()
-                    ShelfTelemetryRail(telemetry = telemetry)
+                    ShelfTelemetryRail(telemetry = telemetry, temperatureUnit = temperatureUnit)
                 }
             }
         }
@@ -319,9 +327,8 @@ private fun RailSeparator() {
 }
 
 /**
- * Header row: a live-dot, the emulator's human-readable name, and a small status caption — matches
- * `.head{display:flex;...}` / `.dot` / `.head h1` / `.head .pkg`, plus the `.rule` divider beneath
- * it.
+ * Header row: just the static "Sliver" label ([emulatorLabel]) — matches `.head{display:flex;...}` /
+ * `.head h1`, plus the `.rule` divider beneath it.
  */
 @Composable
 private fun ShelfHeader(emulatorLabel: String, modifier: Modifier = Modifier) {
@@ -331,21 +338,12 @@ private fun ShelfHeader(emulatorLabel: String, modifier: Modifier = Modifier) {
                 .fillMaxWidth()
                 .padding(start = 15.dp, end = 15.dp, top = 15.dp, bottom = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(9.dp),
         ) {
-            Box(
-                modifier = Modifier
-                    .size(9.dp)
-                    .clip(CircleShape)
-                    .background(Spectral),
-            )
             Text(
                 text = emulatorLabel,
                 style = SansHeading,
                 color = Ink,
-                modifier = Modifier.weight(1f),
             )
-            Text(text = "watching · live", style = MonoCaption, color = InkFaint)
         }
         Box(
             modifier = Modifier
