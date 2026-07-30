@@ -296,4 +296,178 @@ class KeyCaptureResolverTest {
         assertTrue(r1.consume)
         assertNull(r1.firedTarget) // L1 was reset away, chord incomplete
     }
+
+    // --- Press-and-hold: the release edge ---------------------------------------------------------
+    //
+    // The invariant these cover: every fired target is reported released exactly once. A miss strands
+    // a synthetic pointer down on the screen, so the release paths matter as much as the fire paths.
+
+    @Test
+    fun `releasing a single-key binding reports it released`() {
+        val resolver = KeyCaptureResolver()
+        val single = target(A)
+        assertEquals(single, resolver.down(A, targets = listOf(single)).firedTarget)
+
+        val decision = resolver.up(A, targets = listOf(single))
+
+        assertTrue(decision.consume)
+        assertEquals(listOf(single), decision.releasedTargets)
+    }
+
+    @Test
+    fun `press reports no release and release reports no fire`() {
+        val resolver = KeyCaptureResolver()
+        val single = target(A)
+
+        val press = resolver.down(A, targets = listOf(single))
+        val release = resolver.up(A, targets = listOf(single))
+
+        assertEquals(emptyList<Target>(), press.releasedTargets)
+        assertNull(release.firedTarget)
+    }
+
+    @Test
+    fun `auto-repeat downs while held fire once and release once`() {
+        val resolver = KeyCaptureResolver()
+        val single = target(A)
+
+        val first = resolver.down(A, targets = listOf(single))
+        val repeat = resolver.down(A, targets = listOf(single))
+        val release = resolver.up(A, targets = listOf(single))
+
+        assertEquals(single, first.firedTarget)
+        assertNull(repeat.firedTarget) // a held button must not open a second pointer
+        assertEquals(listOf(single), release.releasedTargets)
+    }
+
+    @Test
+    fun `a combo is released when any one component lifts`() {
+        val resolver = KeyCaptureResolver()
+        val combo = target(L1, R1)
+        resolver.down(L1, targets = listOf(combo))
+        assertEquals(combo, resolver.down(R1, targets = listOf(combo)).firedTarget)
+
+        val release = resolver.up(L1, targets = listOf(combo))
+
+        assertEquals(listOf(combo), release.releasedTargets)
+        // The remaining component going up must not report a second release for the same hold.
+        assertEquals(emptyList<Target>(), resolver.up(R1, targets = listOf(combo)).releasedTargets)
+    }
+
+    @Test
+    fun `an unfired combo component reports no release when it lifts`() {
+        val resolver = KeyCaptureResolver()
+        val combo = target(L1, R1)
+        resolver.down(L1, targets = listOf(combo)) // half a chord: consumed, never fired
+
+        val release = resolver.up(L1, targets = listOf(combo))
+
+        assertTrue(release.consume)
+        assertEquals(emptyList<Target>(), release.releasedTargets)
+    }
+
+    @Test
+    fun `overlapping bindings each fire once and both release together`() {
+        val resolver = KeyCaptureResolver()
+        val single = target(L1)
+        val combo = target(L1, R1)
+        val targets = listOf(single, combo) // first-match-wins => {L1} fires first
+        assertEquals(single, resolver.down(L1, targets = targets).firedTarget)
+
+        // R1 completes {L1,R1}; {L1} is already held so the match skips past it to the combo.
+        assertEquals(combo, resolver.down(R1, targets = targets).firedTarget)
+
+        // L1 going up breaks both chords, so both held targets release — never more, never fewer, than
+        // what actually fired.
+        assertEquals(listOf(single, combo), resolver.up(L1, targets = targets).releasedTargets)
+        assertEquals(emptyList<Target>(), resolver.up(R1, targets = targets).releasedTargets)
+    }
+
+    @Test
+    fun `mapping turned off mid-hold releases the held target`() {
+        val resolver = KeyCaptureResolver()
+        val single = target(A)
+        resolver.down(A, targets = listOf(single))
+
+        val decision = resolver.down(A, mappingEnabled = false, targets = listOf(single))
+
+        assertFalse(decision.consume) // suspended: passes through
+        assertEquals(listOf(single), decision.releasedTargets) // but does not strand the pointer
+    }
+
+    @Test
+    fun `opening the placement editor mid-hold releases the held target`() {
+        val resolver = KeyCaptureResolver()
+        val single = target(A)
+        resolver.down(A, targets = listOf(single))
+
+        val decision = resolver.down(A, editorOpen = true, targets = listOf(single))
+
+        assertEquals(listOf(single), decision.releasedTargets)
+    }
+
+    @Test
+    fun `suspending twice mid-hold reports the release only once`() {
+        val resolver = KeyCaptureResolver()
+        val single = target(A)
+        resolver.down(A, targets = listOf(single))
+
+        val first = resolver.down(A, mappingEnabled = false, targets = listOf(single))
+        val second = resolver.down(A, mappingEnabled = false, targets = listOf(single))
+
+        assertEquals(listOf(single), first.releasedTargets)
+        assertEquals(emptyList<Target>(), second.releasedTargets)
+    }
+
+    @Test
+    fun `reset returns held targets so the caller can lift them`() {
+        val resolver = KeyCaptureResolver()
+        val single = target(A)
+        resolver.down(A, targets = listOf(single))
+
+        assertEquals(listOf(single), resolver.reset())
+        assertEquals(emptyList<Target>(), resolver.reset()) // idempotent
+    }
+
+    @Test
+    fun `releasing a key unbound since the press still reports the release`() {
+        val resolver = KeyCaptureResolver()
+        val single = target(A)
+        resolver.down(A, targets = listOf(single))
+
+        // Profile edited/switched mid-hold: A is no longer bound. The UP must still lift the pointer,
+        // and must still be consumed so the app never sees an UP for a DOWN it never received.
+        val release = resolver.up(A, targets = emptyList())
+
+        assertTrue(release.consume)
+        assertEquals(listOf(single), release.releasedTargets)
+    }
+
+    @Test
+    fun `two targets can be held and released independently`() {
+        val resolver = KeyCaptureResolver()
+        val first = target(A)
+        val second = target(DPAD_UP)
+        val targets = listOf(first, second)
+
+        assertEquals(first, resolver.down(A, targets = targets).firedTarget)
+        assertEquals(second, resolver.down(DPAD_UP, targets = targets).firedTarget)
+
+        assertEquals(listOf(first), resolver.up(A, targets = targets).releasedTargets)
+        assertEquals(listOf(second), resolver.up(DPAD_UP, targets = targets).releasedTargets)
+    }
+
+    @Test
+    fun `suspending with two targets held releases both`() {
+        val resolver = KeyCaptureResolver()
+        val first = target(A)
+        val second = target(DPAD_UP)
+        val targets = listOf(first, second)
+        resolver.down(A, targets = targets)
+        resolver.down(DPAD_UP, targets = targets)
+
+        val decision = resolver.down(A, mappingEnabled = false, targets = targets)
+
+        assertEquals(listOf(first, second), decision.releasedTargets) // press order
+    }
 }
