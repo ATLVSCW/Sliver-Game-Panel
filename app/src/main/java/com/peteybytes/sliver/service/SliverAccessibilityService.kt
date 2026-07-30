@@ -198,8 +198,9 @@ class SliverAccessibilityService : AccessibilityService() {
     /**
      * Builds a single-point synthetic tap [GestureDescription] and dispatches it, posted to the main
      * thread (see the class doc's "Threading" note). The stroke is a zero-length path ([Path.moveTo]
-     * only) with a [TAP_DURATION_MS]-ms duration — the canonical Android recipe for a synthetic tap
-     * (short enough to register as a tap, not a long-press). The [GestureResultCallback] only logs at
+     * only) held for [TAP_DURATION_MS] ms — long enough for an emulator's polled input loop to
+     * actually observe the touch, still far under the ~500 ms long-press timeout (see the constant's
+     * doc for why the canonical 1 ms recipe was not enough). The [GestureResultCallback] only logs at
      * debug, useful for future on-device debugging without spamming the log.
      */
     private fun dispatchTap(xPx: Float, yPx: Float) {
@@ -237,12 +238,28 @@ class SliverAccessibilityService : AccessibilityService() {
 
     private companion object {
         /**
-         * Duration (ms) of the synthetic tap stroke handed to `dispatchGesture` (task P5). 1 ms is
-         * the canonical Android recipe for a *tap* (as opposed to a long-press): a
-         * `StrokeDescription` with a zero-length path and a very short duration registers as a
-         * single tap at the point. Anything well under the ~500 ms long-press timeout works; 1 ms
-         * matches Android's own `GestureDescription` "dispatch a click" documentation example.
+         * Duration (ms) the synthetic tap stroke handed to `dispatchGesture` holds the touch down.
+         *
+         * This was originally 1 ms — Android's own `GestureDescription` "dispatch a click"
+         * documentation example, and the canonical recipe for a *tap* as opposed to a long-press.
+         * That works fine for ordinary Android views, which are **event-driven**: `ViewRootImpl`
+         * delivers `ACTION_DOWN`/`ACTION_UP` as they arrive, so a 1 ms gap between them is
+         * irrelevant.
+         *
+         * It does **not** work for emulators, Sliver's primary target. Emulators render into a
+         * `SurfaceView`/native surface and *poll* input state on their own loop, typically at frame
+         * boundaries. A touch that goes down and back up within 1 ms can begin and end entirely
+         * between two polls, so the emulator never observes a pressed state at all — the reported
+         * symptom was having to press a bound controller button 3–5+ times before one tap
+         * registered, while the same binding worked first-try in normal apps.
+         *
+         * 60 ms is chosen to span several frames at any plausible emulator refresh rate (~4 frames
+         * at 60 Hz, ~2 at 30 Hz) while staying well under the ~500 ms long-press timeout, so this
+         * is still unambiguously a tap. It also caps the theoretical tap rate at ~16/s — above a
+         * human rapid-tap rate, but note that `dispatchGesture` effectively runs one gesture at a
+         * time, so a longer stroke does narrow the window for rapid presses. If that turns out to
+         * matter in practice, serializing taps through a queue is the fix (see issue #9).
          */
-        const val TAP_DURATION_MS = 1L
+        const val TAP_DURATION_MS = 60L
     }
 }
