@@ -5,8 +5,10 @@ import android.accessibilityservice.AccessibilityServiceInfo
 import android.accessibilityservice.GestureDescription
 import android.content.res.Configuration
 import android.graphics.Path
+import android.hardware.input.InputManager
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
@@ -67,6 +69,28 @@ private const val TAG = "SliverA11y"
  *     mid-session taps the right coordinate space.
  *
  * The tap fires regardless of `confirmationFlashEnabled`; only the *visual* flash is gated by it.
+ *
+ * ## Press-and-hold (issue #12)
+ *
+ * A bound press is not an instantaneous tap: the synthetic pointer goes **down** on the press edge
+ * ([onBoundTargetFired] → [pressPointer]) and comes **up** on the release edge
+ * ([onBoundTargetsReleased]), so holding a controller button holds the touch — which is what emulators
+ * need for a direction or an accelerator. A quick press is the degenerate case of a hold, floored at
+ * [TAP_DURATION_MS] so it stays observable to a polled emulator input loop.
+ *
+ * [dispatchHeldPointers] carries the framework constraints that shape this (no continuation timeout, a
+ * non-continuing gesture cancels held strokes, new strokes cannot be mixed with continuations). The
+ * consequences worth knowing here:
+ *  - Every dispatch describes *all* held pointers, not just the one that changed.
+ *  - Pressing a second target while holding a first briefly blips the first (the gesture must restart).
+ *  - Nothing in the framework lifts a held pointer, so the release edge is a hard obligation. Three
+ *    backstops cover the ways it can go missing: [inputDeviceListener] (controller unplugged
+ *    mid-press), [onConfigurationChanged] (rotation moves the tap point), and [MAX_HOLD_MS] (anything
+ *    else). [KeyCaptureResolver] owes the matching guarantee that every fired target is reported
+ *    released exactly once.
+ *
+ * The confirmation flash still fires once, on the press edge — it marks "this target activated", not
+ * the duration of the hold.
  */
 class SliverAccessibilityService : AccessibilityService() {
 
@@ -113,6 +137,10 @@ class SliverAccessibilityService : AccessibilityService() {
 
         settingsRepository = SettingsRepository(applicationContext)
 
+        // Controller-disconnect safety net for press-and-hold (see [inputDeviceListener]).
+        getSystemService(InputManager::class.java)
+            ?.registerInputDeviceListener(inputDeviceListener, mainHandler)
+
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         serviceScope = scope
         // P4 capture-layer caches, non-blocking (never read via a blocking DataStore call on the
@@ -157,7 +185,53 @@ class SliverAccessibilityService : AccessibilityService() {
             targets = activeProfileTargetsCache,
         )
         decision.firedTarget?.let { onBoundTargetFired(it) }
+        if (decision.releasedTargets.isNotEmpty()) onBoundTargetsReleased(decision.releasedTargets)
         return decision.consume
+    }
+
+    /**
+     * Rotation (or any config change) invalidates every held pointer: a held stroke can only be
+     * continued at the *same* screen point (`continueStroke` requires the new path to start where the
+     * previous stroke ended), and this target's tap point has just moved to the other orientation's
+     * placement. So lift everything rather than try to re-point it — the user is mid-rotation, not
+     * mid-input.
+     */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        releaseAllHolds("configuration changed")
+    }
+
+    /**
+     * Lifts every held pointer and clears the resolver's held/down state, for the cases where the
+     * physical release edge will never arrive. Goes through [onBoundTargetsReleased] so these lifts
+     * honour the same minimum-hold floor as a normal release.
+     */
+    private fun releaseAllHolds(reason: String) {
+        val stranded = keyCaptureResolver.reset()
+        if (stranded.isEmpty()) return
+        Log.d(TAG, "Releasing ${stranded.size} held pointer(s): $reason")
+        onBoundTargetsReleased(stranded)
+    }
+
+    /**
+     * A controller disconnecting mid-press is the main way a hold can be left stranded: the button's
+     * `ACTION_UP` never arrives, so nothing would ever lift the synthetic pointer and the game is left
+     * with a finger jammed on the screen. `onInputDeviceRemoved` is the direct signal for that, so it
+     * releases everything held.
+     *
+     * Device *ids* are not matched against the press that opened each pointer — the framework key event
+     * this service filters carries no device attribution through [KeyCaptureResolver], and any
+     * disconnect while something is held is a good enough reason to let go. Released-then-reconnected
+     * controllers simply start clean.
+     */
+    private val inputDeviceListener = object : InputManager.InputDeviceListener {
+        override fun onInputDeviceRemoved(deviceId: Int) {
+            releaseAllHolds("input device $deviceId removed")
+        }
+
+        override fun onInputDeviceAdded(deviceId: Int) = Unit
+
+        override fun onInputDeviceChanged(deviceId: Int) = Unit
     }
 
     /**
@@ -165,8 +239,9 @@ class SliverAccessibilityService : AccessibilityService() {
      * placement; if there is none, **skip** — a target placed only in the other orientation is
      * "suspended" here, not mis-tapped (P6 will add the remap hint to this same skip). Otherwise
      * denormalize its center to screen px (reusing P3's `PlacementEditorMath` via
-     * [TapDispatchResolver]) and dispatch a synthetic tap there, plus the confirmation flash if
-     * enabled. See the class doc's "Tap dispatch" section for the threading/orientation reasoning.
+     * [TapDispatchResolver]) and put a synthetic pointer **down** there — held until the button is
+     * released ([onBoundTargetsReleased]) — plus the confirmation flash if enabled. See the class
+     * doc's "Tap dispatch" section for the threading/orientation reasoning.
      */
     private fun onBoundTargetFired(target: Target) {
         val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -185,7 +260,7 @@ class SliverAccessibilityService : AccessibilityService() {
             screenHeightPx = metrics.heightPixels.toFloat(),
         )
 
-        dispatchTap(point.xPx, point.yPx)
+        pressPointer(target.id, point.xPx, point.yPx)
 
         // Gate the *visual* flash on the setting (the tap above already fired regardless). Emitting
         // here rather than in OverlayService keeps the flash renderer a dumb "event in, flash out"
@@ -196,24 +271,171 @@ class SliverAccessibilityService : AccessibilityService() {
     }
 
     /**
-     * Builds a single-point synthetic tap [GestureDescription] and dispatches it, posted to the main
-     * thread (see the class doc's "Threading" note). The stroke is a zero-length path ([Path.moveTo]
-     * only) held for [TAP_DURATION_MS] ms — long enough for an emulator's polled input loop to
-     * actually observe the touch, still far under the ~500 ms long-press timeout (see the constant's
-     * doc for why the canonical 1 ms recipe was not enough). The [GestureResultCallback] only logs at
-     * debug, useful for future on-device debugging without spamming the log.
+     * One synthetic pointer currently held down, keyed by target id in [heldPointers]. [stroke] is the
+     * most recently dispatched `StrokeDescription` for this pointer — the handle `continueStroke` needs
+     * to keep it down — and is `null` only between a press being recorded and its first dispatch (which
+     * is how [dispatchHeldPointers] detects that the pointer set just grew). Main-thread only; no
+     * synchronization.
      */
-    private fun dispatchTap(xPx: Float, yPx: Float) {
-        val path = Path().apply { moveTo(xPx, yPx) }
-        val gesture = GestureDescription.Builder()
-            .addStroke(GestureDescription.StrokeDescription(path, 0L, TAP_DURATION_MS))
-            .build()
+    private class HeldPointer(
+        val targetId: String,
+        val xPx: Float,
+        val yPx: Float,
+        val pressedAtUptimeMs: Long,
+        var stroke: GestureDescription.StrokeDescription? = null,
+        var maxHoldGuard: Runnable? = null,
+    )
+
+    /**
+     * Synthetic pointers currently down, in press order. Only touched on the main thread (every entry
+     * point posts through [mainHandler]), so a plain [LinkedHashMap] is safe.
+     */
+    private val heldPointers = LinkedHashMap<String, HeldPointer>()
+
+    /** A zero-length path — a touch that doesn't move — at the given point. */
+    private fun pathAt(xPx: Float, yPx: Float) = Path().apply { moveTo(xPx, yPx) }
+
+    /**
+     * Puts a synthetic pointer **down** at the target's mapped point and leaves it there until the
+     * physical button is released. Idempotent per target: a target already held is ignored (the
+     * resolver suppresses auto-repeat, but a duplicate press must never open a second pointer).
+     *
+     * Also arms a [MAX_HOLD_MS] safety lift. Nothing in the framework will ever lift this pointer for
+     * us — see [dispatchHeldPointers] — so if the release edge never arrives (controller yanked
+     * mid-press, a key event lost), the pointer would otherwise stay down forever and leave the game
+     * unusable. The guard is the backstop that makes a stuck touch self-healing.
+     */
+    private fun pressPointer(targetId: String, xPx: Float, yPx: Float) {
         mainHandler.post {
-            val started = dispatchGesture(gesture, tapResultCallback, null)
-            if (!started) Log.w(TAG, "dispatchGesture returned false (tap not injected) at ($xPx, $yPx)")
+            if (heldPointers.containsKey(targetId)) return@post
+            val pointer = HeldPointer(
+                targetId = targetId,
+                xPx = xPx,
+                yPx = yPx,
+                pressedAtUptimeMs = SystemClock.uptimeMillis(),
+            )
+            heldPointers[targetId] = pointer
+            pointer.maxHoldGuard = Runnable {
+                Log.w(TAG, "Pointer for target=$targetId held past ${MAX_HOLD_MS}ms with no release; force-lifting")
+                liftPointers(setOf(targetId))
+            }.also { mainHandler.postDelayed(it, MAX_HOLD_MS) }
+            dispatchHeldPointers(liftIds = emptySet())
         }
     }
 
+    /**
+     * The held buttons' release edge (see [KeyCaptureResolver]'s press-and-hold section): lifts those
+     * pointers, so a physical press maps 1:1 onto a synthetic touch of the same length.
+     *
+     * A quick press is honoured but floored at [TAP_DURATION_MS]: if the release arrives sooner, the
+     * lift is delayed by the remainder. Without that floor a fast tap would cut the touch short and
+     * reintroduce exactly the "emulator never observes the press" bug that [TAP_DURATION_MS] fixed —
+     * the continuation supersedes the down stroke's remaining time rather than queueing behind it.
+     */
+    private fun onBoundTargetsReleased(targets: List<Target>) {
+        val ids = targets.map { it.id }
+        mainHandler.post {
+            val held = ids.filter { heldPointers.containsKey(it) }.toSet()
+            if (held.isEmpty()) return@post
+            val now = SystemClock.uptimeMillis()
+            // One delay for the whole batch: the longest floor still outstanding across these pointers.
+            val floorRemainingMs = held.maxOf { id ->
+                val pressedAt = heldPointers.getValue(id).pressedAtUptimeMs
+                (TAP_DURATION_MS - (now - pressedAt)).coerceAtLeast(0L)
+            }
+            if (floorRemainingMs > 0L) {
+                mainHandler.postDelayed({ liftPointers(held) }, floorRemainingMs)
+            } else {
+                liftPointers(held)
+            }
+        }
+    }
+
+    /** Lifts [ids] (ignoring any already gone — a delayed lift can race a config-change reset). */
+    private fun liftPointers(ids: Set<String>) {
+        val present = ids.filter { heldPointers.containsKey(it) }.toSet()
+        if (present.isEmpty()) return
+        dispatchHeldPointers(liftIds = present)
+    }
+
+    /**
+     * Rebuilds and dispatches the single [GestureDescription] describing **every** held pointer, with
+     * the strokes in [liftIds] ending the touch (`willContinue = false`) and the rest keeping it down.
+     *
+     * Three framework constraints (verified against AOSP `GestureDescription` /
+     * `MotionEventInjector`) dictate this shape — see issue #12 for the full notes:
+     *  1. **A continued stroke keeps its pointer down after the gesture completes, with no timeout.**
+     *     So a hold needs no keepalive loop: press dispatches once, release dispatches once, and the
+     *     pointer simply stays down in between. It also means nothing lifts the pointer for us, hence
+     *     [HeldPointer.maxHoldGuard].
+     *  2. **A gesture that does not continue the down strokes cancels them** (`ACTION_CANCEL`). So
+     *     every dispatch must carry a continuation for every *still-held* pointer, not just the one
+     *     that changed — otherwise tapping one target would drop an unrelated held one.
+     *  3. **A gesture may not mix new strokes with continuations** — the injector rejects the whole
+     *     gesture with "unknown continued stroke id". So when the pointer set *grows* there is no way
+     *     to add a finger to the existing gesture; every stroke must restart. That restart cancels and
+     *     immediately re-presses the pointers already down, i.e. pressing a second target while
+     *     holding a first causes a brief blip on the first. Unavoidable via `dispatchGesture`; the
+     *     alternative (refusing the second press) would break holding a direction while tapping fire,
+     *     which is the whole point of the feature.
+     */
+    private fun dispatchHeldPointers(liftIds: Set<String>) {
+        // Any pointer with no stroke yet is brand new => nothing can be continued (constraint 3).
+        val restartAll = heldPointers.values.any { it.stroke == null }
+        val builder = GestureDescription.Builder()
+        var strokeCount = 0
+
+        for (pointer in heldPointers.values.toList()) {
+            val lifting = pointer.targetId in liftIds
+            val path = pathAt(pointer.xPx, pointer.yPx)
+            val previous = pointer.stroke
+            val stroke = if (restartAll || previous == null) {
+                GestureDescription.StrokeDescription(path, 0L, TAP_DURATION_MS, !lifting)
+            } else {
+                // continueStroke requires the new path to start where the previous stroke ended; both
+                // are the same zero-length path at this pointer's point, so that holds by construction.
+                previous.continueStroke(path, 0L, TAP_DURATION_MS, !lifting)
+            }
+            builder.addStroke(stroke)
+            strokeCount++
+
+            if (lifting) {
+                pointer.maxHoldGuard?.let { mainHandler.removeCallbacks(it) }
+                heldPointers.remove(pointer.targetId)
+            } else {
+                pointer.stroke = stroke
+            }
+        }
+
+        // "Gestures must have at least one stroke" — Builder.build() throws on an empty gesture.
+        if (strokeCount == 0) return
+
+        val started = dispatchGesture(builder.build(), tapResultCallback, null)
+        if (!started) {
+            Log.w(TAG, "dispatchGesture returned false ($strokeCount stroke(s), lifting=${liftIds.size})")
+            // The gesture never reached the injector, so those pointers are not down and their stored
+            // strokes are stale continuation handles. Drop everything rather than keep bookkeeping that
+            // no longer matches reality (a stale handle would fail every later continueStroke anyway).
+            forgetAllPointers()
+        }
+    }
+
+    /** Drops all pointer bookkeeping + guards without dispatching (the touch is already gone/invalid). */
+    private fun forgetAllPointers() {
+        heldPointers.values.forEach { pointer ->
+            pointer.maxHoldGuard?.let { mainHandler.removeCallbacks(it) }
+        }
+        heldPointers.clear()
+    }
+
+    /**
+     * Logging only, deliberately. In particular `onCancelled` must **not** drop the pointer bookkeeping:
+     * restarting the gesture to add a pointer (constraint 3 in [dispatchHeldPointers]) cancels the
+     * previous gesture by design, so its `onCancelled` arrives *after* the replacement is already in
+     * flight — acting on it would wipe pointers that are legitimately down. `MAX_HOLD_MS` is the
+     * backstop for a genuinely lost touch instead. Note `onCompleted` fires when the gesture's strokes
+     * finish, which for a continued stroke is *not* the pointer coming up.
+     */
     private val tapResultCallback = object : AccessibilityService.GestureResultCallback() {
         override fun onCompleted(gestureDescription: GestureDescription?) {
             Log.d(TAG, "Tap gesture completed")
@@ -232,8 +454,13 @@ class SliverAccessibilityService : AccessibilityService() {
         super.onDestroy()
         serviceScope?.cancel()
         serviceScope = null
-        // Drop any held-key state so a later reconnect starts clean.
-        keyCaptureResolver.reset()
+        getSystemService(InputManager::class.java)?.unregisterInputDeviceListener(inputDeviceListener)
+        // Lift anything still down, then drop all held-key state so a later reconnect starts clean.
+        // Runs on the main thread, so the lift dispatch happens inline rather than via a post that
+        // might never run on a dying service.
+        val stranded = keyCaptureResolver.reset()
+        if (stranded.isNotEmpty()) liftPointers(stranded.map { it.id }.toSet())
+        forgetAllPointers()
     }
 
     private companion object {
@@ -261,5 +488,19 @@ class SliverAccessibilityService : AccessibilityService() {
          * matter in practice, serializing taps through a queue is the fix (see issue #9).
          */
         const val TAP_DURATION_MS = 60L
+
+        /**
+         * Hard ceiling on how long a single synthetic pointer stays down without a release edge, after
+         * which it is force-lifted (`HeldPointer.maxHoldGuard`).
+         *
+         * Nothing in the framework will lift a continued stroke for us — the injector has no timeout
+         * (see [dispatchHeldPointers]) — so a lost `ACTION_UP` means a touch jammed on the screen until
+         * the service restarts, which is far worse than a hold ending early. `onInputDeviceRemoved`
+         * covers the common cause (controller disconnected mid-press); this covers everything else.
+         *
+         * 60 s is well past any plausible deliberate hold (holding a direction across a long level)
+         * while still self-healing rather than leaving a touch stuck until the service restarts.
+         */
+        const val MAX_HOLD_MS = 60_000L
     }
 }
