@@ -124,18 +124,17 @@ data class Settings(
      * Whether the placement editor lets the user resize a target's circle radius — the pinch gesture
      * and the selected circle's +/- stepper.
      *
-     * **Defaults to `false`.** The resize functionality is fully built, but is disabled by default
-     * and has no UI to enable it: a target's dispatched tap always fires at the circle's *center*
-     * regardless of radius (radius only sizes the — now off-by-default — confirmation flash), so
-     * resizing has no functional effect on aim and is hidden to avoid confusion. Kept as a settable
-     * flag (rather than deleting the resize code) so it can be re-enabled in a future build if radius
-     * ever gains functional meaning.
+     * **Defaults to `true`.** The resize functionality is fully built and enabled by default
+     * and has a UI to enable it: a target's dispatched tap always fires at the circle's *center*
+     * regardless of radius (radius only sizes the confirmation flash), so resizing has functional
+     * effect on aim. Kept as a settable flag (rather than deleting the resize code) so it can be
+     * disabled in a future build if needed.
      *
      * When `false`, the editor hides the selected circle's stepper and the pinch gesture is a no-op;
      * freshly added circles keep the default radius. Dragging, selection, and label editing are
      * unaffected, and any stored radius still round-trips.
      */
-    val tapRadiusResizable: Boolean = false,
+    val tapRadiusResizable: Boolean = true,
     /**
      * Vertical position of the collapsed sliver along its docked edge, persisted **per
      * orientation** (task 8) since portrait and landscape screens have different usable heights
