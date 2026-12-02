@@ -10,3 +10,4 @@ Newest first.
 4. Version code and version name are now set by the workflow.
 5. Added `LICENSE.md` (PolyForm Noncommercial 1.0.0).
 6. Release names changed to plain numbers: "Build N" for tests, "Official Release N" for official releases.
+7. Package ID and Kotlin package renamed to `com.sliver.gamepanel`.

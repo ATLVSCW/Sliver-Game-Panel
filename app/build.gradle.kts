@@ -6,11 +6,11 @@ plugins {
 }
 
 android {
-    namespace = "com.peteybytes.sliver"
+    namespace = "com.sliver.gamepanel"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.peteybytes.sliver"
+        applicationId = "com.sliver.gamepanel"
         minSdk = 31
         targetSdk = 36
         // The build workflow passes these in. Local builds fall back to 1 / 0.1.0.

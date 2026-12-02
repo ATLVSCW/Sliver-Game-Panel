@@ -1,0 +1,540 @@
+package com.sliver.gamepanel.overlay
+
+import android.view.KeyEvent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import com.sliver.gamepanel.ui.theme.Ink
+import com.sliver.gamepanel.ui.theme.InkFaint
+import com.sliver.gamepanel.ui.theme.MonoCaption
+import com.sliver.gamepanel.ui.theme.MonoLabel
+import com.sliver.gamepanel.ui.theme.Rose
+import com.sliver.gamepanel.ui.theme.SansSmall
+import com.sliver.gamepanel.ui.theme.Seam
+import com.sliver.gamepanel.ui.theme.Silver
+import com.sliver.gamepanel.ui.theme.SilverHi
+import com.sliver.gamepanel.ui.theme.Spectral
+import com.sliver.gamepanel.ui.theme.SpectralSoft
+import com.sliver.gamepanel.ui.theme.VioletRich
+import kotlin.math.roundToInt
+
+/** One-shot fade of the whole editor when it appears/leaves; disabled under reduced motion. */
+private const val EDITOR_FADE_MILLIS = 180
+
+/**
+ * The placement editor (task P3, AC10 — the placement/editing half; capture during play is P4/P5).
+ *
+ * This is the "Screen adapter / Key adapter" placement editor from CONTEXT.md: a single fullscreen
+ * overlay-window Compose surface, layered above the game, holding the dim scrim, the movable frosted
+ * **mapping toolbar** (add + Done), the "move here to delete" zone, the add-button **prompt** bubble,
+ * the translucent labeled **circles**, and the selected circle's stepper/label panel. It renders
+ * only while an editor session is open — the always-present sliver/shelf windows draw no circles or
+ * glyphs, so glyphs never show during play (spec: "glyphs appear only in edit mode, never during
+ * play").
+ *
+ * All state and logic live in [PlacementEditorController]; this file is the "state in, pixels out"
+ * view. Gestures:
+ *  - **finger-place**: single-pointer drag on a circle moves it (via [controller].moveSelected).
+ *  - **pinch resize**: a second pointer on the same circle scales its radius; released over the
+ *    delete zone deletes it.
+ *  - **stepper resize**: the selected circle's +/- panel adjusts the same radius (both, per spec).
+ *  - **toolbar drag**: the dot handle repositions the whole toolbar.
+ *
+ * @param controller the session state holder (see its doc comment for the key-capture scope note).
+ * @param reduceMotion AC9: when true the appearance fade is dropped (snaps straight to visible).
+ * @param radiusResizable `Settings.tapRadiusResizable`. When false (the default), the selected
+ *   circle's stepper is hidden and pinch-resize is a no-op — resize is dormant, off by default, with
+ *   no UI to enable it. Dragging, selection, and label editing are unaffected.
+ * @param onDone invoked when the toolbar's Done is tapped — the caller ([OverlayService]) persists
+ *   [PlacementEditorController.buildTargets], tears down this window, and reopens the drawer.
+ */
+@Composable
+fun PlacementEditor(
+    controller: PlacementEditorController,
+    reduceMotion: Boolean,
+    radiusResizable: Boolean,
+    onDone: () -> Unit,
+) {
+    val density = LocalDensity.current
+    val fade = remember { Animatable(0f) }
+    LaunchedEffect(reduceMotion) {
+        if (reduceMotion) fade.snapTo(1f) else fade.animateTo(1f, tween(EDITOR_FADE_MILLIS))
+    }
+
+    // Delete-zone rect in screen px, top-center. Kept in one place so the visual and the hit-test
+    // (PlacementEditorController.deleteIfInZone / PlacementEditorMath.isInDeleteZone) agree exactly.
+    val zoneWidthPx = with(density) { DELETE_ZONE_WIDTH_DP.dp.toPx() }
+    val zoneHeightPx = with(density) { DELETE_ZONE_HEIGHT_DP.dp.toPx() }
+    val zoneTopPx = with(density) { DELETE_ZONE_TOP_DP.dp.toPx() }
+    val zoneLeftPx = (controller.screenWidthPx - zoneWidthPx) / 2f
+    val zoneRightPx = zoneLeftPx + zoneWidthPx
+    val zoneBottomPx = zoneTopPx + zoneHeightPx
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .alpha(fade.value),
+    ) {
+        // Dim scrim over the dimmed game (mockup `.dim`). Tapping empty space cancels a pending
+        // capture prompt; it never eats circle touches (circles are drawn above and consume first).
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color(0x6B0A0516))
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        awaitFirstDown()
+                        val up = waitForUpOrCancellation()
+                        if (up != null && controller.isCapturing) controller.cancelCapture()
+                    }
+                },
+        )
+
+        DeleteZone(
+            offsetXPx = zoneLeftPx,
+            offsetYPx = zoneTopPx,
+            widthDp = DELETE_ZONE_WIDTH_DP,
+            heightDp = DELETE_ZONE_HEIGHT_DP,
+        )
+
+        // Circles. Each reads its own snapshot-state geometry, so moving/resizing one recomposes
+        // only it. Selection ring + glyph label render here; the stepper/label panel is separate.
+        controller.circles.forEach { circle ->
+            PlacedCircle(
+                circle = circle,
+                selected = controller.selectedId == circle.id,
+                onSelect = { controller.select(circle.id) },
+                onMove = { dx, dy -> controller.moveSelected(dx, dy) },
+                // Pinch-resize is gated on the dormant tap-radius-resize setting (default off): when
+                // disabled it's a no-op, so a second finger just co-drags rather than scaling.
+                onPinch = if (radiusResizable) {
+                    { zoom -> controller.pinchSelected(zoom) }
+                } else {
+                    {}
+                },
+                onRelease = {
+                    controller.deleteIfInZone(circle, zoneLeftPx, zoneTopPx, zoneRightPx, zoneBottomPx)
+                },
+            )
+        }
+
+        // Selected circle's stepper + label panel (pinch's non-gesture twin, plus label editing).
+        // The stepper row is hidden when radius resize is off; label editing always stays.
+        controller.selected?.let { sel ->
+            SelectedCirclePanel(
+                circle = sel,
+                showStepper = radiusResizable,
+                densityToDp = { px -> with(density) { px.toDp().value } },
+                onStep = { grow -> controller.stepSelected(grow) },
+                onLabelChange = { controller.setSelectedLabel(it) },
+            )
+        }
+
+        if (controller.isCapturing) {
+            PromptBubble(onCancel = { controller.cancelCapture() })
+        }
+
+        MappingToolbar(controller = controller, onDone = onDone)
+    }
+}
+
+// ---- delete zone ----
+
+private const val DELETE_ZONE_WIDTH_DP = 220
+private const val DELETE_ZONE_HEIGHT_DP = 40
+private const val DELETE_ZONE_TOP_DP = 12
+
+/** "move here to delete" drop zone (mockup `.del-zone`): a dashed rose pill pinned top-center. */
+@Composable
+private fun DeleteZone(offsetXPx: Float, offsetYPx: Float, widthDp: Int, heightDp: Int) {
+    Box(
+        modifier = Modifier
+            .offsetPx(offsetXPx, offsetYPx)
+            .width(widthDp.dp)
+            .height(heightDp.dp)
+            .background(Rose.copy(alpha = 0.12f), RoundedCornerShape(12.dp))
+            .border(1.5.dp, Rose.copy(alpha = 0.7f), RoundedCornerShape(12.dp)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text = "MOVE HERE TO DELETE", style = MonoCaption, color = Rose, textAlign = TextAlign.Center)
+    }
+}
+
+// ---- circle ----
+
+/**
+ * A single translucent labeled circle (mockup `.circle`). Its geometry comes from the [circle]'s
+ * snapshot state; a single hand-rolled [awaitEachGesture] loop disambiguates finger-place (one
+ * pointer -> pan) from pinch-resize (two pointers -> zoom) and fires [onRelease] on finger-lift for
+ * the delete-zone hit-test. The loop is inlined directly inside `awaitEachGesture` (not a wrapper
+ * suspend fn) to avoid the `@RestrictsSuspension` compile error task 8 documented hitting.
+ */
+@Composable
+private fun PlacedCircle(
+    circle: EditorCircle,
+    selected: Boolean,
+    onSelect: () -> Unit,
+    onMove: (Float, Float) -> Unit,
+    onPinch: (Float) -> Unit,
+    onRelease: () -> Unit,
+) {
+    val density = LocalDensity.current
+    val diameterDp = with(density) { (circle.radiusPx * 2f).toDp() }
+    val topLeftX = (circle.centerXPx - circle.radiusPx).roundToInt()
+    val topLeftY = (circle.centerYPx - circle.radiusPx).roundToInt()
+
+    Box(
+        modifier = Modifier
+            .offsetPx(topLeftX, topLeftY)
+            .size(diameterDp)
+            .background(
+                brush = Brush.radialGradient(
+                    colors = listOf(SpectralSoft.copy(alpha = 0.75f), VioletRich.copy(alpha = 0.75f)),
+                ),
+                shape = CircleShape,
+            )
+            .border(
+                width = if (selected) 2.dp else 1.5.dp,
+                color = if (selected) SpectralSoft else SilverHi.copy(alpha = 0.85f),
+                shape = CircleShape,
+            )
+            .pointerInput(circle.id) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    onSelect()
+                    var prevDistance = 0f
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val pressed = event.changes.filter { it.pressed }
+                        if (pressed.isEmpty()) break
+                        var sumX = 0f
+                        var sumY = 0f
+                        pressed.forEach { ch ->
+                            val pc = ch.positionChange()
+                            sumX += pc.x
+                            sumY += pc.y
+                        }
+                        if (sumX != 0f || sumY != 0f) onMove(sumX / pressed.size, sumY / pressed.size)
+                        if (pressed.size >= 2) {
+                            val a = pressed[0].position
+                            val b = pressed[1].position
+                            val d = PlacementEditorMath.distance(a.x, a.y, b.x, b.y)
+                            if (prevDistance > 0f && d > 0f) onPinch(d / prevDistance)
+                            prevDistance = d
+                        } else {
+                            prevDistance = 0f
+                        }
+                        pressed.forEach { it.consume() }
+                    }
+                    onRelease()
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = circleGlyph(circle.label, circle.keycodes),
+            style = MonoLabel,
+            color = Color.White,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+// ---- selected-circle stepper + label panel ----
+
+/**
+ * The selected circle's editing panel: a frosted pill with the radius stepper (mockup `.stepper`,
+ * the non-gesture twin of pinch, per spec "pinch+stepper resize") and a compact label field (spec:
+ * "optional label"). Pinned top-center just under the delete zone so it never fights the toolbar.
+ */
+@Composable
+private fun SelectedCirclePanel(
+    circle: EditorCircle,
+    showStepper: Boolean,
+    densityToDp: (Float) -> Float,
+    onStep: (Boolean) -> Unit,
+    onLabelChange: (String) -> Unit,
+) {
+    val radiusDp = densityToDp(circle.radiusPx).roundToInt()
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        Column(
+            modifier = Modifier
+                .padding(top = (DELETE_ZONE_TOP_DP + DELETE_ZONE_HEIGHT_DP + 8).dp)
+                .frostedPill()
+                .padding(horizontal = 10.dp, vertical = 7.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            // Radius stepper: shown only when tap-radius resize is enabled (dormant, default off).
+            if (showStepper) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    StepperButton(symbol = "−", onClick = { onStep(false) })
+                    Text(text = "r $radiusDp", style = MonoLabel, color = Ink, fontWeight = FontWeight.Bold)
+                    StepperButton(symbol = "+", onClick = { onStep(true) })
+                }
+            }
+            OutlinedTextField(
+                value = circle.label,
+                onValueChange = onLabelChange,
+                singleLine = true,
+                placeholder = { Text(text = "label (optional)", style = SansSmall, color = InkFaint) },
+                textStyle = SansSmall,
+                modifier = Modifier.width(180.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = Ink,
+                    unfocusedTextColor = Ink,
+                    focusedBorderColor = Spectral,
+                    unfocusedBorderColor = Seam,
+                ),
+            )
+        }
+    }
+}
+
+@Composable
+private fun StepperButton(symbol: String, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(24.dp)
+            .background(Spectral.copy(alpha = 0.1f), CircleShape)
+            .border(1.dp, Spectral.copy(alpha = 0.4f), CircleShape)
+            .tapGesture(onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text = symbol, style = MonoLabel, color = Spectral, fontWeight = FontWeight.Bold)
+    }
+}
+
+// ---- prompt bubble ----
+
+/** "press the key on the physical controller" prompt (mockup `.prompt`), with a cancel affordance. */
+@Composable
+private fun PromptBubble(onCancel: () -> Unit) {
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Column(
+            modifier = Modifier
+                .frostedPill()
+                .border(1.dp, Spectral.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(text = "Press the button on the physical controller", style = SansSmall, color = Ink)
+            Text(
+                text = "(hold several for a combo)",
+                style = MonoCaption,
+                color = InkFaint,
+            )
+            Text(
+                text = "Cancel",
+                style = SansSmall,
+                color = Spectral,
+                modifier = Modifier.tapGesture(onCancel),
+            )
+        }
+    }
+}
+
+// ---- mapping toolbar ----
+
+/**
+ * The movable floating **mapping toolbar** (mockup `.bar`, CONTEXT.md "Mapping toolbar"): a small
+ * frosted bar with a drag handle, the profile title, an **add** button (starts key capture), and a
+ * **Done** button. Draggable anywhere on screen by its dot handle. "Disappears when editing ends"
+ * (the whole editor window is torn down on Done).
+ */
+@Composable
+private fun MappingToolbar(controller: PlacementEditorController, onDone: () -> Unit) {
+    var toolbarSize by remember { mutableStateOf(IntSize.Zero) }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier
+                .offsetPx(controller.toolbarXPx.roundToInt(), controller.toolbarYPx.roundToInt())
+                .onSizeChanged { s ->
+                    toolbarSize = s
+                    controller.initToolbarPosition(s.width.toFloat(), s.height.toFloat())
+                }
+                .frostedPill(cornerDp = 16)
+                .padding(horizontal = 9.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            // Drag handle (mockup `.drag`) — repositions the whole toolbar.
+            Box(
+                modifier = Modifier
+                    .size(width = 16.dp, height = 28.dp)
+                    .pointerInput(Unit) {
+                        detectDragGestures { change, drag ->
+                            change.consume()
+                            controller.onToolbarDrag(
+                                drag.x, drag.y,
+                                toolbarSize.width.toFloat(), toolbarSize.height.toFloat(),
+                            )
+                        }
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(text = "⋮⋮", style = MonoLabel, color = InkFaint)
+            }
+
+            Column {
+                Text(text = controller.profileName, style = MonoLabel, color = Ink, fontWeight = FontWeight.Bold)
+                Text(text = "EDITING MAP", style = MonoCaption, color = InkFaint)
+            }
+
+            ToolButton(
+                label = "+",
+                labelColor = Spectral,
+                background = Spectral.copy(alpha = 0.12f),
+                borderColor = Spectral.copy(alpha = 0.5f),
+                onClick = { controller.startAddCapture() },
+            )
+            ToolButton(
+                label = "✓",
+                labelColor = Color.White,
+                background = Spectral,
+                borderColor = Color.Transparent,
+                gradientDone = true,
+                onClick = onDone,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ToolButton(
+    label: String,
+    labelColor: Color,
+    background: Color,
+    borderColor: Color,
+    gradientDone: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val base = Modifier
+        .size(34.dp)
+        .then(
+            if (gradientDone) {
+                Modifier.background(
+                    Brush.linearGradient(listOf(VioletRich, Spectral)),
+                    RoundedCornerShape(10.dp),
+                )
+            } else {
+                Modifier.background(background, RoundedCornerShape(10.dp))
+            },
+        )
+        .border(1.dp, borderColor, RoundedCornerShape(10.dp))
+        .tapGesture(onClick)
+    Box(modifier = base, contentAlignment = Alignment.Center) {
+        Text(text = label, style = MonoLabel, color = labelColor, fontWeight = FontWeight.Bold)
+    }
+}
+
+// ---- helpers ----
+
+/** Frosted silver pill/card matching FrostedSurface's recipe, used by the toolbar/panels/prompt. */
+private fun Modifier.frostedPill(cornerDp: Int = 12): Modifier = this
+    .background(
+        brush = Brush.linearGradient(listOf(SilverHi.copy(alpha = 0.96f), Silver.copy(alpha = 0.97f))),
+        shape = RoundedCornerShape(cornerDp.dp),
+    )
+    .border(1.dp, Seam, RoundedCornerShape(cornerDp.dp))
+
+/** Absolute px offset (top-left origin), the placement primitive for circles/toolbar/zones. */
+private fun Modifier.offsetPx(xPx: Int, yPx: Int): Modifier =
+    this.offset { IntOffset(xPx, yPx) }
+
+private fun Modifier.offsetPx(xPx: Float, yPx: Float): Modifier =
+    this.offset { IntOffset(xPx.roundToInt(), yPx.roundToInt()) }
+
+/** Minimal tap gesture matching this codebase's inline `awaitEachGesture` style (no ripple). */
+private fun Modifier.tapGesture(onClick: () -> Unit): Modifier = this.pointerInput(onClick) {
+    tapDetector(onClick)
+}
+
+private suspend fun PointerInputScope.tapDetector(onClick: () -> Unit) {
+    awaitEachGesture {
+        awaitFirstDown()
+        val up = waitForUpOrCancellation()
+        if (up != null) onClick()
+    }
+}
+
+/**
+ * The short glyph shown inside a circle in edit mode: the user's [label] if set, else a compact
+ * name for the bound [keycodes] (combos joined with "+"). Glyphs render only here in the editor —
+ * never during play — satisfying the spec's "glyphs only in edit mode".
+ */
+private fun circleGlyph(label: String, keycodes: Set<Int>): String {
+    if (label.isNotBlank()) return label
+    if (keycodes.isEmpty()) return "?"
+    return keycodes.joinToString("+") { keycodeGlyph(it) }
+}
+
+private fun keycodeGlyph(keyCode: Int): String = when (keyCode) {
+    KeyEvent.KEYCODE_BUTTON_A -> "A"
+    KeyEvent.KEYCODE_BUTTON_B -> "B"
+    KeyEvent.KEYCODE_BUTTON_X -> "X"
+    KeyEvent.KEYCODE_BUTTON_Y -> "Y"
+    KeyEvent.KEYCODE_BUTTON_L1 -> "L1"
+    KeyEvent.KEYCODE_BUTTON_R1 -> "R1"
+    KeyEvent.KEYCODE_BUTTON_L2 -> "L2"
+    KeyEvent.KEYCODE_BUTTON_R2 -> "R2"
+    KeyEvent.KEYCODE_BUTTON_THUMBL -> "LS"
+    KeyEvent.KEYCODE_BUTTON_THUMBR -> "RS"
+    KeyEvent.KEYCODE_BUTTON_START -> "ST"
+    KeyEvent.KEYCODE_BUTTON_SELECT -> "SE"
+    KeyEvent.KEYCODE_BUTTON_MODE -> "M"
+    KeyEvent.KEYCODE_DPAD_UP -> "↑"
+    KeyEvent.KEYCODE_DPAD_DOWN -> "↓"
+    KeyEvent.KEYCODE_DPAD_LEFT -> "←"
+    KeyEvent.KEYCODE_DPAD_RIGHT -> "→"
+    KeyEvent.KEYCODE_DPAD_CENTER -> "●"
+    else -> keyCode.toString()
+}

@@ -16,6 +16,7 @@ Newest first. Each entry says what was decided and, where useful, why.
 8. The handoff is written for a public audience. No personal information.
 9. Testing stays light. This is a small app and does not need a heavy test process.
 10. License: PolyForm Noncommercial 1.0.0 (`LICENSE.md`), copyright ATLVSCW.
+11. Package ID changed to `com.sliver.gamepanel`. Keep it fixed from here on. Older installs under the previous ID must be uninstalled once.
 
 ### Turned down
 
