@@ -13,3 +13,4 @@ Newest first.
 7. Package ID and Kotlin package renamed to `com.sliver.gamepanel`.
 8. App name under the launcher icon set to "Sliver Game Panel".
 9. Added `README.md` (repo front page) with the Contributors list.
+10. Setup screen text: app name changed to "Sliver Game Panel", Contributors card updated to match the README, and the ideas/requests line now points to the Contributors contact.
