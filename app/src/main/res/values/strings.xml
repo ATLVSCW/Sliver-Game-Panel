@@ -4,25 +4,25 @@
 
     <!-- Onboarding / permissions walkthrough screen (task 5) -->
     <string name="onboarding_title">Setup</string>
-    <string name="onboarding_subtitle">Sliver needs a couple of permissions to work.</string>
+    <string name="onboarding_subtitle">Sliver Game Panel needs a couple of permissions to work.</string>
 
     <string name="onboarding_overlay_title">Display over other apps</string>
-    <string name="onboarding_overlay_rationale">Sliver draws its shelf and drawer as a floating overlay on top of your emulator. Without this permission the overlay can\'t be drawn at all.</string>
+    <string name="onboarding_overlay_rationale">Sliver Game Panel draws its shelf and drawer as a floating overlay on top of your emulator. Without this permission the overlay can\'t be drawn at all.</string>
     <string name="onboarding_overlay_granted">Granted</string>
     <string name="onboarding_overlay_grant_button">Grant</string>
 
     <string name="onboarding_accessibility_title">Accessibility service</string>
-    <string name="onboarding_accessibility_rationale">Sliver uses an accessibility service to capture your controller\'s button presses and translate mapped ones into taps on screen. No other data is read or collected — see the offline statement below.</string>
+    <string name="onboarding_accessibility_rationale">Sliver Game Panel uses an accessibility service to capture your controller\'s button presses and translate mapped ones into taps on screen. No other data is read or collected — see the offline statement below.</string>
     <string name="onboarding_accessibility_granted">Enabled</string>
     <string name="onboarding_accessibility_grant_button">Enable</string>
 
     <string name="onboarding_notifications_title">Notifications</string>
-    <string name="onboarding_notifications_rationale">Sliver runs a foreground service while the overlay is active and shows a persistent status notification so Android keeps it alive. Allowing notifications lets that status appear; nothing else is ever sent.</string>
+    <string name="onboarding_notifications_rationale">Sliver Game Panel runs a foreground service while the overlay is active and shows a persistent status notification so Android keeps it alive. Allowing notifications lets that status appear; nothing else is ever sent.</string>
     <string name="onboarding_notifications_granted">Allowed</string>
     <string name="onboarding_notifications_grant_button">Allow</string>
 
-    <string name="onboarding_quicktile_title">Turn Sliver on from the quick-tile</string>
-    <string name="onboarding_quicktile_body">Sliver is switched on and off from its quick-settings tile — swipe down the notification pull-down, find the Sliver tile, and tap it. The overlay appears on top of whatever app is in front; tap the tile again to dismiss it.</string>
+    <string name="onboarding_quicktile_title">Turn Sliver Game Panel on from the quick-tile</string>
+    <string name="onboarding_quicktile_body">Sliver Game Panel is switched on and off from its quick-settings tile — swipe down the notification pull-down, find the Sliver tile, and tap it. The overlay appears on top of whatever app is in front; tap the tile again to dismiss it.</string>
 
     <string name="onboarding_temp_unit_title">Temperature unit</string>
     <string name="onboarding_temp_unit_rationale">Choose how temperatures are shown across the rail, stats, and alerts. Values are always stored in Celsius; this only changes how they\'re displayed.</string>
@@ -30,16 +30,16 @@
     <string name="onboarding_temp_unit_fahrenheit">°F</string>
 
     <string name="onboarding_device_support_title">Device support</string>
-    <string name="onboarding_device_support_body">Sliver is built for Samsung Galaxy tablets with Snapdragon chips (developed on a Snapdragon Galaxy Tab S9+). On other chipsets or devices the file containing temperature information may not be accessible by Sliver. Everything else still works.\n\nTotal RAM will read lower than the number on the box — a 12 GB tablet typically reports around 10 GB. That gap is not missing memory. Some is reserved at boot for the secure processor, modem, GPU and display, where the kernel never sees it. Sliver reports what the kernel actually manages, which means available memory is measured against that smaller pool too.\n\nSliver declares no Internet permission and makes no network requests of any kind. Nothing you do here ever leaves this device.</string>
+    <string name="onboarding_device_support_body">Sliver Game Panel is built for Samsung Galaxy tablets with Snapdragon chips (developed on a Snapdragon Galaxy Tab S9+). On other chipsets or devices the file containing temperature information may not be accessible by Sliver Game Panel. Everything else still works.\n\nTotal RAM will read lower than the number on the box — a 12 GB tablet typically reports around 10 GB. That gap is not missing memory. Some is reserved at boot for the secure processor, modem, GPU and display, where the kernel never sees it. Sliver Game Panel reports what the kernel actually manages, which means available memory is measured against that smaller pool too.\n\nSliver Game Panel declares no Internet permission and makes no network requests of any kind. Nothing you do here ever leaves this device.</string>
 
-    <string name="onboarding_purpose_title">What Sliver is for</string>
-    <string name="onboarding_purpose_body">Sliver is a lightweight always-available overlay that keeps live thermal, FPS, and memory readouts plus quick controller-to-screen tap mapping one swipe away while you play — no root, Shizuku, or ADB required. Its accessibility service has a single job: dispatching mapped button presses as on-screen taps, which may also help disabled users who need spare controller buttons mapped to on-screen actions. If you have a good idea for an accessibility use case, or any ideas or requests, please reach out to the developer at pete@peteybytes.com.</string>
+    <string name="onboarding_purpose_title">What Sliver Game Panel is for</string>
+    <string name="onboarding_purpose_body">Sliver Game Panel is a lightweight always-available overlay that keeps live thermal, FPS, and memory readouts plus quick controller-to-screen tap mapping one swipe away while you play — no root, Shizuku, or ADB required. Its accessibility service has a single job: dispatching mapped button presses as on-screen taps, which may also help disabled users who need spare controller buttons mapped to on-screen actions. If you have a good idea for an accessibility use case, or any ideas or requests, please reach out using the contact listed under Contributors below.</string>
 
     <string name="onboarding_contributors_title">Contributors</string>
     <string name="onboarding_contributors_atlvscw_name">ATLVSCW</string>
-    <string name="onboarding_contributors_atlvscw_role">Creator / Designer / Tester</string>
+    <string name="onboarding_contributors_atlvscw_role">Creator, Designer, and Maintainer</string>
     <string name="onboarding_contributors_peteybytes_name">Peteybytes</string>
-    <string name="onboarding_contributors_peteybytes_role">Developer</string>
+    <string name="onboarding_contributors_peteybytes_role">Version 1 Developer and Collaborator\nContact: pete@peteybytes.com</string>
 
     <string name="onboarding_tab_setup">Setup</string>
 
