@@ -1,0 +1,11 @@
+# Done
+
+Newest first.
+
+## 2026-12-01
+
+1. Added the `handoff/` folder.
+2. Added the manual build and release workflow (`.github/workflows/build-release.yml`) with test and official release lines.
+3. Added release signing to `app/build.gradle.kts`, read from GitHub Secrets at build time.
+4. Version code and version name are now set by the workflow.
+5. Added `LICENSE.md` (PolyForm Noncommercial 1.0.0).
