@@ -1,6 +1,7 @@
 package com.sliver.gamepanel.overlay
 
 import android.view.KeyEvent
+import com.sliver.gamepanel.service.BindableKeys
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -146,9 +147,9 @@ class PlacementEditorController(
 
     /**
      * Forwarded from the focusable editor window's `dispatchKeyEvent` **only while [isCapturing]**.
-     * Accumulates gamepad-button/D-pad keycodes across a press (supporting combos: hold several,
+     * Accumulates bindable keycodes ([isBindableKey]) across a press (supporting combos: hold several,
      * release all), and finalizes into a new circle once every captured key is released. Returns
-     * true to consume the event (so it does nothing else in the editor), false to let a non-gamepad
+     * true to consume the event (so it does nothing else in the editor), false to let a non-bindable
      * key (BACK, volume, ...) pass through normally.
      *
      * Combos: chords are detected by tracking the currently-down keycode set across ACTION_DOWN /
@@ -283,20 +284,12 @@ class PlacementEditorController(
     }
 
     companion object {
-        private val DPAD_KEYCODES = setOf(
-            KeyEvent.KEYCODE_DPAD_UP,
-            KeyEvent.KEYCODE_DPAD_DOWN,
-            KeyEvent.KEYCODE_DPAD_LEFT,
-            KeyEvent.KEYCODE_DPAD_RIGHT,
-            KeyEvent.KEYCODE_DPAD_CENTER,
-        )
-
         /**
-         * Which keycodes the editor will bind: gamepad buttons + D-pad only (matching the P0 spike's
-         * `onKeyEventSketch` filter), so BACK/volume/keyboard keys pass through the focusable editor
+         * Which keycodes the editor will bind: controller buttons, the D-pad, and the common
+         * keyboard keys, as listed in [BindableKeys] (the same list the play-time filter uses).
+         * BACK, volume, modifier keys and other system keys pass through the focusable editor
          * window normally instead of being swallowed as a "binding".
          */
-        fun isBindableKey(keyCode: Int): Boolean =
-            KeyEvent.isGamepadButton(keyCode) || keyCode in DPAD_KEYCODES
+        fun isBindableKey(keyCode: Int): Boolean = BindableKeys.isBindable(keyCode)
     }
 }

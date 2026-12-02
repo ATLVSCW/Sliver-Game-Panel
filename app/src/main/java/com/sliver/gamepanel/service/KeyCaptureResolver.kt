@@ -46,18 +46,18 @@ data class KeyCaptureDecision(
  *
  * ## What it will and won't ever consume (the resolver's contract)
  *
- * Only **gamepad buttons and D-pad keys** are ever candidates for consumption ([isConsumableKeyCode]
- * mirrors `KeyEvent.isGamepadButton` plus the `KEYCODE_DPAD_*` set). Keyboard, volume, back, and
- * every other system key are **never** consumed regardless of state — even if a [Target.keycodes]
- * set somehow contained such a code (which P3's editor prevents: it only binds gamepad/D-pad keys).
- * A non-consumable key is passed through *and never tracked*, so it can neither be swallowed nor
+ * Only **bindable keys** are ever candidates for consumption: controller buttons, the D-pad, and
+ * the common keyboard keys listed in [BindableKeys]. Volume, back, modifier keys, and every other
+ * system key are **never** consumed regardless of state, even if a [Target.keycodes] set somehow
+ * contained such a code (the editor prevents this: it binds only [BindableKeys] keys). A
+ * non-bindable key is passed through *and never tracked*, so it can neither be swallowed nor
  * silently complete a combo.
  *
- * The explicit keycode set is used (instead of calling `KeyEvent.isGamepadButton(int)`) precisely so
- * this guard is unit-testable on the plain JVM: `KeyEvent`'s `KEYCODE_*`/`ACTION_*` values are
- * compile-time `static final int` constants (inlined by the compiler, so no `KeyEvent` class is
- * loaded at test runtime), whereas `isGamepadButton(int)` is a method call that would hit the
- * unmocked android.jar stub and throw.
+ * [BindableKeys] uses explicit keycode sets (instead of calling `KeyEvent.isGamepadButton(int)`)
+ * precisely so this guard is unit-testable on the plain JVM: `KeyEvent`'s `KEYCODE_*`/`ACTION_*`
+ * values are compile-time `static final int` constants (inlined by the compiler, so no `KeyEvent`
+ * class is loaded at test runtime), whereas `isGamepadButton(int)` is a method call that would hit
+ * the unmocked android.jar stub and throw.
  *
  * ## Combos and consumption (the AC14 design decision)
  *
@@ -113,7 +113,7 @@ class KeyCaptureResolver {
 
     /**
      * Currently-held *bound* keycodes, updated on `ACTION_DOWN`/`ACTION_UP`. Only ever contains
-     * consumable (gamepad/D-pad), bound keycodes — the two guards below run before anything is added
+     * bindable ([BindableKeys]), bound keycodes — the two guards below run before anything is added
      * — so a combo can be matched with a plain [Set.containsAll] against a target's keycodes.
      */
     private val downKeys = linkedSetOf<Int>()
@@ -165,8 +165,9 @@ class KeyCaptureResolver {
             return KeyCaptureDecision(consume = false, firedTarget = null, releasedTargets = stranded)
         }
 
-        // Only gamepad/D-pad keys are ever candidates; never touch (or track) anything else.
-        if (!isConsumableKeyCode(keyCode)) return KeyCaptureDecision.PASS_THROUGH
+        // Only bindable keys (controller buttons, D-pad, and the common keyboard keys listed in
+        // [BindableKeys]) are ever candidates; never touch (or track) anything else.
+        if (!BindableKeys.isBindable(keyCode)) return KeyCaptureDecision.PASS_THROUGH
 
         // Unbound controller button: passes through untouched (and is not tracked). A component of a
         // *currently held* target counts as relevant even if [targets] no longer contains it (the
@@ -241,57 +242,5 @@ class KeyCaptureResolver {
     fun reset(): List<Target> {
         downKeys.clear()
         return releaseAll()
-    }
-
-    private companion object {
-        /**
-         * Gamepad buttons + D-pad keys — the only keycodes this resolver will ever consume. Mirrors
-         * `KeyEvent.isGamepadButton` (KEYCODE_BUTTON_A..MODE plus the generic BUTTON_1..16) and adds
-         * the D-pad, kept as an explicit constant set so [isConsumableKeyCode] is plain-JVM testable
-         * (see the class doc's note on why the method call `KeyEvent.isGamepadButton` is avoided).
-         */
-        val CONSUMABLE_KEYCODES: Set<Int> = setOf(
-            // Standard gamepad buttons (KeyEvent.isGamepadButton's core set).
-            KeyEvent.KEYCODE_BUTTON_A,
-            KeyEvent.KEYCODE_BUTTON_B,
-            KeyEvent.KEYCODE_BUTTON_C,
-            KeyEvent.KEYCODE_BUTTON_X,
-            KeyEvent.KEYCODE_BUTTON_Y,
-            KeyEvent.KEYCODE_BUTTON_Z,
-            KeyEvent.KEYCODE_BUTTON_L1,
-            KeyEvent.KEYCODE_BUTTON_R1,
-            KeyEvent.KEYCODE_BUTTON_L2,
-            KeyEvent.KEYCODE_BUTTON_R2,
-            KeyEvent.KEYCODE_BUTTON_THUMBL,
-            KeyEvent.KEYCODE_BUTTON_THUMBR,
-            KeyEvent.KEYCODE_BUTTON_START,
-            KeyEvent.KEYCODE_BUTTON_SELECT,
-            KeyEvent.KEYCODE_BUTTON_MODE,
-            // Generic gamepad buttons BUTTON_1..BUTTON_16.
-            KeyEvent.KEYCODE_BUTTON_1,
-            KeyEvent.KEYCODE_BUTTON_2,
-            KeyEvent.KEYCODE_BUTTON_3,
-            KeyEvent.KEYCODE_BUTTON_4,
-            KeyEvent.KEYCODE_BUTTON_5,
-            KeyEvent.KEYCODE_BUTTON_6,
-            KeyEvent.KEYCODE_BUTTON_7,
-            KeyEvent.KEYCODE_BUTTON_8,
-            KeyEvent.KEYCODE_BUTTON_9,
-            KeyEvent.KEYCODE_BUTTON_10,
-            KeyEvent.KEYCODE_BUTTON_11,
-            KeyEvent.KEYCODE_BUTTON_12,
-            KeyEvent.KEYCODE_BUTTON_13,
-            KeyEvent.KEYCODE_BUTTON_14,
-            KeyEvent.KEYCODE_BUTTON_15,
-            KeyEvent.KEYCODE_BUTTON_16,
-            // D-pad (not gamepad buttons per isGamepadButton, but bindable directional inputs).
-            KeyEvent.KEYCODE_DPAD_UP,
-            KeyEvent.KEYCODE_DPAD_DOWN,
-            KeyEvent.KEYCODE_DPAD_LEFT,
-            KeyEvent.KEYCODE_DPAD_RIGHT,
-            KeyEvent.KEYCODE_DPAD_CENTER,
-        )
-
-        fun isConsumableKeyCode(keyCode: Int): Boolean = keyCode in CONSUMABLE_KEYCODES
     }
 }

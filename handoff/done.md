@@ -4,16 +4,17 @@ Newest first.
 
 ## 2026-12-02
 
-1. Rewrote the old code comments that mentioned watched apps so they describe the current tile-only on/off model. Comments only; no behavior change.
-2. Retired the original design files from the repo: `sliver-spec.md` and the four HTML mockups. They described an older design. `CONTEXT.md` and the handoff no longer point to them.
-3. Official Release 1 built and published (tag `official-1`). Tested on the Snapdragon Galaxy Tab S9+ and working.
-4. Build workflow: the Android SDK setup step now installs only `platform-tools`. Its default list included the retired `tools` package, which made the first Official Release run fail.
-5. Renamed user-facing text from "Sliver" to "Sliver Game Panel": the quick settings tile label, the status notification title and text, the notification channel description (which also dropped "watched app"), and the accessibility service description.
-6. Added `handoff/todo.md` with a start-here section for coding sessions, the current state, and the next steps.
-7. README expanded into a full front page: Features, Device support, Permissions, Accessibility, Getting it, and License sections, written from the app's own text and the current code.
-8. Added `.github/workflows/about.yml` and `.github/about.txt`. Editing `about.txt` and pushing to `main` updates the About description. The text matches the README summary.
-9. About text and README summary rewritten from the app's own description, using the proper names: Sliver Game Panel and Snapdragon Samsung Galaxy Tab S9+. It notes that on other chips only the temperature readings may not work.
-10. Device references changed to the Snapdragon Galaxy Tab S9+ everywhere: `CONTEXT.md`, `sliver-spec.md`, `docs/adr/0002`, `docs/adr/0003`, and `sliver-closed-mockup.html`. Removed the Tab S10+ and MediaTek mentions.
+1. Keyboard keys can now be mapped, alongside controller buttons. New `service/BindableKeys.kt` holds the one list of mappable keys, used by both the editor and the play-time filter: every key that normally comes on a keyboard, including modifiers (Shift, Ctrl, Alt, Win, Fn, lock keys), Backspace, Print Screen, Pause, Menu, and the media and volume keys. Escape and the keyboard Home key are mappable. Only the Android Back key, the Android system Home key, and the power key are never mapped. Keyboard keys show as "⌨" plus the key name in the editor, so "⌨A" is not confused with controller "A". The editor prompt now reads "Press a controller button or keyboard key". Mapped keys pass through while the profile name box is open. Unit tests updated and added. Not yet built or tested on a device.
+2. Rewrote the old code comments that mentioned watched apps so they describe the current tile-only on/off model. Comments only; no behavior change.
+3. Retired the original design files from the repo: `sliver-spec.md` and the four HTML mockups. They described an older design. `CONTEXT.md` and the handoff no longer point to them.
+4. Official Release 1 built and published (tag `official-1`). Tested on the Snapdragon Galaxy Tab S9+ and working.
+5. Build workflow: the Android SDK setup step now installs only `platform-tools`. Its default list included the retired `tools` package, which made the first Official Release run fail.
+6. Renamed user-facing text from "Sliver" to "Sliver Game Panel": the quick settings tile label, the status notification title and text, the notification channel description (which also dropped "watched app"), and the accessibility service description.
+7. Added `handoff/todo.md` with a start-here section for coding sessions, the current state, and the next steps.
+8. README expanded into a full front page: Features, Device support, Permissions, Accessibility, Getting it, and License sections, written from the app's own text and the current code.
+9. Added `.github/workflows/about.yml` and `.github/about.txt`. Editing `about.txt` and pushing to `main` updates the About description. The text matches the README summary.
+10. About text and README summary rewritten from the app's own description, using the proper names: Sliver Game Panel and Snapdragon Samsung Galaxy Tab S9+. It notes that on other chips only the temperature readings may not work.
+11. Device references changed to the Snapdragon Galaxy Tab S9+ everywhere: `CONTEXT.md`, `sliver-spec.md`, `docs/adr/0002`, `docs/adr/0003`, and `sliver-closed-mockup.html`. Removed the Tab S10+ and MediaTek mentions.
 
 ## 2026-12-01
 

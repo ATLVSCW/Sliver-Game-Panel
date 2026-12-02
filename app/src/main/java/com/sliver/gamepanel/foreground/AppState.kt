@@ -83,6 +83,17 @@ object AppState {
      * [com.sliver.gamepanel.service.SliverAccessibilityService]'s `onKeyEvent` to fully suspend the
      * gameplay key filter while the editor is open (see the class doc).
      */
+    /**
+     * True while the shelf's profile-name text box is open. Key capture passes every key through
+     * during that time, so a keyboard key that is mapped to a circle still types into the box.
+     */
+    private val _isShelfTextInputOpen = MutableStateFlow(false)
+    val isShelfTextInputOpen: StateFlow<Boolean> = _isShelfTextInputOpen.asStateFlow()
+
+    fun setShelfTextInputOpen(open: Boolean) {
+        _isShelfTextInputOpen.value = open
+    }
+
     fun setPlacementEditorOpen(open: Boolean) {
         _isPlacementEditorOpen.value = open
     }
