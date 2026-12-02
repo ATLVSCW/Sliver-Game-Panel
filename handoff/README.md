@@ -24,9 +24,10 @@ Product details live elsewhere in the repo:
 ## Workflow
 
 1. Code is edited and committed, then pushed to `main` on GitHub.
-2. Builds run on GitHub Actions only, never on their own.
-3. A build or release is started only on the maintainer's direct say-so.
-4. Pushing code, docs, or handoff changes never starts a build.
+2. Nothing is pushed without asking the maintainer first. This covers code, docs, and handoff changes. Ask with the repo name, for example: "Push this to Sliver-Game-Panel?" Any plain yes, such as "yes" or "push", is the go-ahead.
+3. Builds run on GitHub Actions only, never on their own.
+4. A build or release is started only on the maintainer's direct say-so.
+5. Pushing code, docs, or handoff changes never starts a build.
 
 ## Release lines
 
