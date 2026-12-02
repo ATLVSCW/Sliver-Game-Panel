@@ -10,7 +10,7 @@ Newest first. Each entry says what was decided and, where useful, why.
 2. The project stays separate from other repos.
 3. Builds and releases run only when the maintainer asks. No build on push.
 4. Handoff edits never trigger a build or release.
-5. Two release lines: test builds (pre-release, `test-N`) and official releases (`vX.Y.Z`).
+5. Two release lines with plain numbers: test builds ("Build 1", "Build 2" ...) and official releases ("Official Release 1", "Official Release 2" ...). Each line counts on its own.
 6. Both lines are signed with the app's own release key, kept in GitHub Secrets.
 7. `versionCode` comes from the workflow run number, so every new build can install over the previous one.
 8. The handoff is written for a public audience. No personal information.
@@ -21,3 +21,4 @@ Newest first. Each entry says what was decided and, where useful, why.
 
 1. A separate private folder or second repo for working notes.
 2. Automatic builds on every push.
+3. Semantic version numbers (like v1.0.0) for release names.

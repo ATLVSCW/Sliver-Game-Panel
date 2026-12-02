@@ -3,7 +3,7 @@ name: Build and Release
 # Manual only. This workflow never runs on push, pull request, or schedule.
 # Start it from the Actions tab ("Run workflow") or with:
 #   gh workflow run build-release.yml -f channel=test
-#   gh workflow run build-release.yml -f channel=official -f version=1.0.0
+#   gh workflow run build-release.yml -f channel=official
 on:
   workflow_dispatch:
     inputs:
@@ -15,11 +15,6 @@ on:
           - test
           - official
         default: test
-      version:
-        description: "Version number for an official release, like 1.0.0 (leave blank for a test build)"
-        required: false
-        type: string
-        default: ""
 
 permissions:
   contents: write
@@ -39,28 +34,22 @@ jobs:
         id: meta
         env:
           CHANNEL: ${{ inputs.channel }}
-          VERSION: ${{ inputs.version }}
-          RUN_NUMBER: ${{ github.run_number }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          # Each line counts up on its own: build-1, build-2 ... and official-1, official-2 ...
           if [ "$CHANNEL" = "official" ]; then
-            if ! printf '%s' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
-              echo "::error::An official release needs a version like 1.0.0 (got '$VERSION')."
-              exit 1
-            fi
-            TAG="v$VERSION"
-            NAME="$VERSION"
+            PREFIX="official"
+            LABEL="Official Release"
           else
-            TAG="test-$RUN_NUMBER"
-            NAME="test-$RUN_NUMBER"
+            PREFIX="build"
+            LABEL="Build"
           fi
-          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "::error::A release named $TAG already exists."
-            exit 1
-          fi
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+          LAST=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1000 --json tagName --jq '.[].tagName' \
+            | sed -n "s/^${PREFIX}-\([0-9][0-9]*\)$/\1/p" | sort -n | tail -n 1)
+          NUM=$(( ${LAST:-0} + 1 ))
+          echo "tag=${PREFIX}-${NUM}" >> "$GITHUB_OUTPUT"
+          echo "title=${LABEL} ${NUM}" >> "$GITHUB_OUTPUT"
 
       - name: Set up Java 17
         uses: actions/setup-java@v4
@@ -98,7 +87,7 @@ jobs:
           chmod +x gradlew
           ./gradlew --no-daemon assembleRelease \
             -PappVersionCode=${{ github.run_number }} \
-            -PappVersionName=${{ steps.meta.outputs.name }}
+            -PappVersionName=${{ steps.meta.outputs.tag }}
 
       - name: Rename APK
         run: |
@@ -113,18 +102,19 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           CHANNEL: ${{ inputs.channel }}
           TAG: ${{ steps.meta.outputs.tag }}
+          TITLE: ${{ steps.meta.outputs.title }}
         run: |
           set -euo pipefail
           if [ "$CHANNEL" = "official" ]; then
             gh release create "$TAG" "$APK_FILE" \
               --target "$GITHUB_SHA" \
-              --title "Sliver Game Panel $TAG" \
+              --title "$TITLE" \
               --generate-notes \
               --latest
           else
             gh release create "$TAG" "$APK_FILE" \
               --target "$GITHUB_SHA" \
-              --title "Test build $TAG" \
+              --title "$TITLE" \
               --notes "Test build from commit $GITHUB_SHA. Not an official release." \
               --prerelease
           fi

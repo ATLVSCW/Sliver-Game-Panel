@@ -34,21 +34,24 @@ There are two release lines. Both are built by the same workflow
 (`.github/workflows/build-release.yml`) and signed with the same key, so either
 one installs over the other.
 
-1. **Test builds**: marked as a pre-release on GitHub. Named `test-<run number>`,
-   for example `test-12`. Used to try changes before an official release.
-2. **Official releases**: a normal GitHub release, marked as latest. Named
-   `v<version>`, for example `v1.0.0`.
+1. **Test builds**: marked as a pre-release on GitHub. Titled "Build 1", "Build 2",
+   and so on (tags `build-1`, `build-2`). Used to try changes before an official release.
+2. **Official releases**: a normal GitHub release, marked as latest. Titled
+   "Official Release 1", "Official Release 2", and so on (tags `official-1`, `official-2`).
+
+Each line counts up on its own. The workflow finds the highest existing number
+for that line and adds one.
 
 ### Starting a build
 
 From the repo page: Actions, then "Build and Release", then "Run workflow".
-Pick the release line. For an official release, enter the version number.
+Pick the release line (test or official).
 
 From the command line:
 
 ```
 gh workflow run build-release.yml -f channel=test
-gh workflow run build-release.yml -f channel=official -f version=1.0.0
+gh workflow run build-release.yml -f channel=official
 ```
 
 ## Signing

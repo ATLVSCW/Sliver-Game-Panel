@@ -9,3 +9,4 @@ Newest first.
 3. Added release signing to `app/build.gradle.kts`, read from GitHub Secrets at build time.
 4. Version code and version name are now set by the workflow.
 5. Added `LICENSE.md` (PolyForm Noncommercial 1.0.0).
+6. Release names changed to plain numbers: "Build N" for tests, "Official Release N" for official releases.
