@@ -4,10 +4,11 @@ Newest first.
 
 ## 2026-12-02
 
-1. README expanded into a full front page: Features, Device support, Permissions, Accessibility, Getting it, and License sections, written from the app's own text and the current code.
-2. Added `.github/workflows/about.yml` and `.github/about.txt`. Editing `about.txt` and pushing to `main` updates the About description. The text matches the README summary.
-3. About text and README summary rewritten from the app's own description, using the proper names: Sliver Game Panel and Snapdragon Samsung Galaxy Tab S9+. It notes that on other chips only the temperature readings may not work.
-4. Device references changed to the Snapdragon Galaxy Tab S9+ everywhere: `CONTEXT.md`, `sliver-spec.md`, `docs/adr/0002`, `docs/adr/0003`, and `sliver-closed-mockup.html`. Removed the Tab S10+ and MediaTek mentions.
+1. Added `handoff/todo.md` with a start-here section for coding sessions, the current state, and the next steps.
+2. README expanded into a full front page: Features, Device support, Permissions, Accessibility, Getting it, and License sections, written from the app's own text and the current code.
+3. Added `.github/workflows/about.yml` and `.github/about.txt`. Editing `about.txt` and pushing to `main` updates the About description. The text matches the README summary.
+4. About text and README summary rewritten from the app's own description, using the proper names: Sliver Game Panel and Snapdragon Samsung Galaxy Tab S9+. It notes that on other chips only the temperature readings may not work.
+5. Device references changed to the Snapdragon Galaxy Tab S9+ everywhere: `CONTEXT.md`, `sliver-spec.md`, `docs/adr/0002`, `docs/adr/0003`, and `sliver-closed-mockup.html`. Removed the Tab S10+ and MediaTek mentions.
 
 ## 2026-12-01
 

@@ -13,6 +13,7 @@ first.
 2. `decisions.md`: what was agreed to, and what was turned down.
 3. `done.md`: finished work, newest first.
 4. `do-not-retry.md`: approaches that failed or were rejected, so they are not repeated.
+5. `todo.md`: what to work on next. A new coding session starts here.
 
 Product details live elsewhere in the repo:
 
