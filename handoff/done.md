@@ -2,6 +2,10 @@
 
 Newest first.
 
+## 2026-12-02
+
+1. Device references changed to the Snapdragon Galaxy Tab S9+ everywhere: `CONTEXT.md`, `sliver-spec.md`, `docs/adr/0002`, `docs/adr/0003`, and `sliver-closed-mockup.html`. Removed the Tab S10+ and MediaTek mentions.
+
 ## 2026-12-01
 
 1. Added the `handoff/` folder.

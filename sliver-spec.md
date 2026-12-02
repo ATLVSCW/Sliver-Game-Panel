@@ -4,7 +4,7 @@ This document is the authoritative reference for scope, behavior, permissions, a
 
 **App name: Sliver.** Launcher presence: the app icon is a **violet background with a simple grey handheld gaming device centered on it**, and the label under it reads **Sliver** in the app drawer. Suggested icon colors from the theme palette: background `#4700B5` (or a subtle `#31007D`→`#4700B5` gradient), device glyph in the silver-grey `#D9D7DC` — flat, minimal, no detail beyond the handheld silhouette (screen + side grips). Provide adaptive-icon layers (background + foreground glyph) so it renders correctly across launcher shapes. Suggested package ID pattern: `io.github.<devusername>.sliver` — set once, never changed.
 
-Overlay utility for Android tablets (target device: Samsung Galaxy Tab S10+, SM-X820, One UI 8 / Android 16, no root, locked bootloader). Modeled on the AYN Odin 2 quick-access overlay: a slim edge tab that slides open into a control panel while an emulator is running.
+Overlay utility for Android tablets (target device: Snapdragon Samsung Galaxy Tab S9+, One UI 8 / Android 16, no root, locked bootloader). Modeled on the AYN Odin 2 quick-access overlay: a slim edge tab that slides open into a control panel while an emulator is running.
 
 Constraints that shape everything: no root, no Shizuku, no ADB steps. The app must run entirely on two user-granted permissions: **Display over other apps** (SYSTEM_ALERT_WINDOW) and one **Accessibility service**. Nothing per-reboot; once granted, it just works.
 
