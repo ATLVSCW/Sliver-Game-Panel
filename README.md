@@ -1,6 +1,6 @@
 # Sliver Game Panel
 
-Android overlay for emulator gaming on tablets. Swipe out a side drawer for live CPU, GPU, and battery temps, FPS, and RAM, with a temp alert. Map controller buttons (or combos) to on-screen taps, saved per profile. Toggle from a quick settings tile. Fully offline: no root, Shizuku, ADB, or Internet permission.
+Sliver Game Panel is a lightweight Android overlay for emulator gaming on the Snapdragon Samsung Galaxy Tab S9+. Live CPU, GPU, and battery temps, FPS, and RAM one swipe away, plus controller-to-screen tap mapping. Built for Samsung Galaxy tablets with Snapdragon chips only. Fully offline: no root, Shizuku, ADB, or Internet permission.
 
 ## Contributors
 

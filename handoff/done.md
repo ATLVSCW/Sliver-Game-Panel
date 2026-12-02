@@ -5,7 +5,8 @@ Newest first.
 ## 2026-12-02
 
 1. Added `.github/workflows/about.yml` and `.github/about.txt`. Editing `about.txt` and pushing to `main` updates the About description. The text matches the README summary.
-2. Device references changed to the Snapdragon Galaxy Tab S9+ everywhere: `CONTEXT.md`, `sliver-spec.md`, `docs/adr/0002`, `docs/adr/0003`, and `sliver-closed-mockup.html`. Removed the Tab S10+ and MediaTek mentions.
+2. About text and README summary rewritten from the app's own description, using the proper names: Sliver Game Panel, Snapdragon Samsung Galaxy Tab S9+, Snapdragon chips only.
+3. Device references changed to the Snapdragon Galaxy Tab S9+ everywhere: `CONTEXT.md`, `sliver-spec.md`, `docs/adr/0002`, `docs/adr/0003`, and `sliver-closed-mockup.html`. Removed the Tab S10+ and MediaTek mentions.
 
 ## 2026-12-01
 
