@@ -1,6 +1,6 @@
 # To Do
 
-Read this folder first. `CONTEXT.md` is current; `sliver-spec.md` is partly out of date.
+Read this folder first. `CONTEXT.md` is current. The code is the source of truth.
 Problems found in testing go to the top. Finished items move to `done.md`.
 
 1. Remove old code comments that mention watched apps.

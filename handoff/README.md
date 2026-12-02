@@ -17,10 +17,9 @@ first.
 
 Product details live elsewhere in the repo:
 
-1. `sliver-spec.md`: functional spec.
-2. `CONTEXT.md`: terms and definitions.
-3. `docs/adr/`: architecture decision records.
-4. `LICENSE.md`: PolyForm Noncommercial 1.0.0.
+1. `CONTEXT.md`: terms and definitions.
+2. `docs/adr/`: architecture decision records.
+3. `LICENSE.md`: PolyForm Noncommercial 1.0.0.
 
 ## Workflow
 
