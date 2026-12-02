@@ -10,7 +10,7 @@
 Phase 2 (Mapping) requires Sliver to consume *only* currently-enabled bound controller buttons and
 pass every other controller input through to the emulator underneath (AC14), across a range of
 emulators (RetroArch, Dolphin, DuckStation, PPSSPP, AetherSX2/NetherSX2, DraStic, melonDS, Lemuroid,
-Citra fork) on a non-rooted Galaxy Tab S10+ (no root, no Shizuku, locked bootloader). The spec named
+Citra fork) on a non-rooted Snapdragon Galaxy Tab S9+ (no root, no Shizuku, locked bootloader). The spec named
 this the project's chief technical risk and gated all mapping work behind a `prototype` spike (P0).
 
 The spec framed the *primary* design as "focus-based key interception" — the overlay window
@@ -60,7 +60,7 @@ outstanding on-device check fails.
   mapping — trigger buttons must be documented as best-effort/possibly-unmappable. Combos require
   tracking the currently-down keycode set in the service.
 - **Outstanding on-device confirmation (why status is "provisional"):** that a connected HID pad's
-  button presses actually reach `onKeyEvent` and are consumable on the Galaxy Tab S10+ / One UI 8 /
+  button presses actually reach `onKeyEvent` and are consumable on the Snapdragon Galaxy Tab S9+ / One UI 8 /
   Android 16. This is the first thing P4 must verify on hardware; it could not be exercised in the
   sandbox (no device/emulator/`adb`). If it fails, revisit the quick-bar fallback.
 - **Reversibility:** low-to-moderate. The pure decision (`shouldConsumeKey`) and the service wiring

@@ -12,11 +12,9 @@ HTML mockups (`sliver-closed-mockup.html`, `drawer-open-mockup.html`,
 - **Sliver** — the app. An always-available overlay utility for Android tablets that gives
   emulator users quick access to system telemetry and controller→screen tap mapping without
   root/Shizuku/ADB. Package ID: `com.sliver.gamepanel` (changed from the original ID on 2026-12-01; keep it fixed from here on).
-- **Primary device** — Samsung Galaxy Tab S10+, One UI 8 / Android 16, no root, locked
-  bootloader. The user owns two Galaxy Tab S10+ units — one **Snapdragon**, one **MediaTek
-  Dimensity 9300+ / Immortalis-G720** — and runs Sliver on the **Snapdragon** one. On MediaTek,
-  CPU/GPU temperature readouts only partly work; the onboarding disclaimer states Snapdragon
-  support accordingly (`specs/feedback-round-2/spec.md`). Optimized for this device class;
+- **Primary device** — Snapdragon Samsung Galaxy Tab S9+, One UI 8 / Android 16, no root,
+  locked bootloader. Sliver is developed and tested on this device. The onboarding disclaimer
+  states Snapdragon support accordingly (`specs/feedback-round-2/spec.md`). Optimized for this device class;
   telemetry logic stays device-agnostic (manual pickers) so it degrades gracefully elsewhere.
 - **Temperature unit** — telemetry temps are sampled and stored in **Celsius** always; a
   user setting (`TemperatureUnit`, Celsius/Fahrenheit, default Celsius) governs **display only**,

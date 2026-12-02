@@ -6,7 +6,7 @@
 
 ## Context
 
-Sliver's optimization target is a single modern tablet — the Galaxy Tab S10+, One UI 8 /
+Sliver's optimization target is a single modern tablet — the Snapdragon Galaxy Tab S9+, One UI 8 /
 Android 16 (API 36) — with only best-effort support promised for other Android tablets. The
 "silver & spectral violet" theme calls for frosted/translucent surfaces (real blur where supported,
 high-alpha solid fallback otherwise). Native blur via `RenderEffect.createBlurEffect` requires
