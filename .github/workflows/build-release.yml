@@ -59,6 +59,9 @@ jobs:
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          # The default list includes the retired "tools" package, which no longer installs.
+          packages: platform-tools
 
       - name: Install Android platform 36
         run: sdkmanager "platforms;android-36" "build-tools;35.0.0"
