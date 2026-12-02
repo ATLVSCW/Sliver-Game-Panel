@@ -13,12 +13,28 @@ android {
         applicationId = "com.peteybytes.sliver"
         minSdk = 31
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        // The build workflow passes these in. Local builds fall back to 1 / 0.1.0.
+        versionCode = (project.findProperty("appVersionCode") as String?)?.toInt() ?: 1
+        versionName = (project.findProperty("appVersionName") as String?) ?: "0.1.0"
+    }
+
+    // Release signing comes from the build workflow (repo secrets).
+    // Without SIGNING_KEYSTORE_PATH set, release builds are left unsigned.
+    val signingKeystorePath: String? = System.getenv("SIGNING_KEYSTORE_PATH")
+    signingConfigs {
+        if (signingKeystorePath != null) {
+            create("release") {
+                storeFile = file(signingKeystorePath)
+                storePassword = System.getenv("KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("KEY_ALIAS")
+                keyPassword = System.getenv("KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
         release {
+            signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
