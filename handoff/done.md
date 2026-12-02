@@ -12,3 +12,4 @@ Newest first.
 6. Release names changed to plain numbers: "Build N" for tests, "Official Release N" for official releases.
 7. Package ID and Kotlin package renamed to `com.sliver.gamepanel`.
 8. App name under the launcher icon set to "Sliver Game Panel".
+9. Added `README.md` (repo front page) with the Contributors list.

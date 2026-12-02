@@ -18,6 +18,7 @@ Newest first. Each entry says what was decided and, where useful, why.
 10. License: PolyForm Noncommercial 1.0.0 (`LICENSE.md`), copyright ATLVSCW.
 11. Package ID changed to `com.sliver.gamepanel`. Keep it fixed from here on. Older installs under the previous ID must be uninstalled once.
 12. The app's official name, shown under the launcher icon, is "Sliver Game Panel" (the repo name without hyphens).
+13. Credits on the repo front page: ATLVSCW (Creator, Designer, and Maintainer) and Peteybytes (Version 1 Developer and Collaborator). A fuller explanation will be added later.
 
 ### Turned down
 
