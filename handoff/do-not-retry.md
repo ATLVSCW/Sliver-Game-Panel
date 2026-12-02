@@ -17,4 +17,4 @@ Format:
 
 1. Tried: setting the GitHub repo description (About) through the GitHub API from a remote editing session.
 2. Result: refused with "Repository settings writes are not permitted through this proxy." The request never reached GitHub, and the session can only be granted read or push access.
-3. Instead: change repo settings (description, visibility, secrets, collaborators) by hand on GitHub, or from a local session on the laptop. It may work in a session that has the repo attached from the start; untested.
+3. Instead: for the description, edit `.github/about.txt` and push (see `about.yml`). For other repo settings (visibility, secrets, collaborators), change them by hand on GitHub, or from a local session on the laptop. It may work in a session that has the repo attached from the start; untested.
