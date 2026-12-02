@@ -19,6 +19,12 @@ Newest first. Each entry says what was decided and, where useful, why.
 11. Package ID changed to `com.sliver.gamepanel`. Keep it fixed from here on. Older installs under the previous ID must be uninstalled once.
 12. The app's official name, shown under the launcher icon, is "Sliver Game Panel" (the repo name without hyphens).
 13. Credits on the repo front page: ATLVSCW (Creator, Designer, and Maintainer) and Peteybytes (Version 1 Developer and Collaborator). A fuller explanation will be added later.
+14. The setup screen's device support text names only the Snapdragon Galaxy Tab S9+. A Galaxy Tab S10-series tablet was also used, but it is not Snapdragon and its exact model is unconfirmed, so it is not listed. Note: `CONTEXT.md` still describes the primary device as a Snapdragon Galaxy Tab S10+ and needs correcting.
+
+### Pending
+
+1. Whether the quick settings tile, notification, drawer header, and accessibility description (all still "Sliver") should change to "Sliver Game Panel". The full name may be cut off on the tile.
+2. Build 1 has not been run yet. It will be the first real test of the build workflow, signing, and the package rename.
 
 ### Turned down
 
