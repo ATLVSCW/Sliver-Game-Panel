@@ -3,9 +3,8 @@
 Canonical definitions for the terms used across the Sliver project. Specs, plans, and
 tasks should use these terms exactly. If a term needs to change, update it here first.
 
-Source of truth for behavior/scope/theme: `sliver-spec.md` (functional spec) plus the four
-HTML mockups (`sliver-closed-mockup.html`, `drawer-open-mockup.html`,
-`drawer-stats-mockup.html`, `mapper-bar-mockup.html`). Standardized spec: `specs/sliver/spec.md`.
+Source of truth for behavior/scope/theme: the app's code. The original functional spec and
+HTML mockups were retired from the repo on 2026-12-02.
 
 ## Product & platform
 
