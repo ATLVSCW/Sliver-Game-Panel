@@ -10,7 +10,7 @@
 
     <!--
       Foreground service for the overlay (task 7). OverlayService promotes itself to foreground so
-      it survives while a watched app is playing. On API 34+ a foreground-service *type* is
+      it survives while a game is playing. On API 34+ a foreground-service *type* is
       mandatory; there is no dedicated type for "draw a WindowManager overlay HUD", so we use
       FOREGROUND_SERVICE_SPECIAL_USE — the correct catch-all when no location/media/camera/etc. type
       fits — and declare a <property> subtype on the service below. No INTERNET is (or ever will be)
@@ -81,7 +81,7 @@
           Overlay foreground service (task 7): owns the WindowManager and draws the collapsed
           sliver. foregroundServiceType="specialUse" because no dedicated FGS type covers a
           WindowManager overlay HUD; the required <property> declares the subtype string that Play
-          review reads. Started/stopped by SliverAccessibilityService on watched-app enter/leave.
+          review reads. Started/stopped by the quick settings tile (SliverTileService).
         -->
         <service
             android:name=".service.OverlayService"

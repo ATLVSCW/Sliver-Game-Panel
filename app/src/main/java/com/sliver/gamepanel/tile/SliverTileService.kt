@@ -16,8 +16,8 @@ import kotlinx.coroutines.launch
 private const val TAG = "SliverTileService"
 
 /**
- * QuickSettings tile: the sole primary way to show/hide the sliver overlay (toggle-revamp task 1,
- * replacing the retired "watched app" auto-show model). Declared in the manifest with the required
+ * QuickSettings tile: the sole primary way to show/hide the sliver overlay (toggle-revamp task 1).
+ * Declared in the manifest with the required
  * `BIND_QUICK_SETTINGS_TILE` permission + `QS_TILE` intent-filter — see `AndroidManifest.xml`.
  *
  * ## Toggle semantics
