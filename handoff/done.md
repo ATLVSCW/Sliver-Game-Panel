@@ -14,3 +14,4 @@ Newest first.
 8. App name under the launcher icon set to "Sliver Game Panel".
 9. Added `README.md` (repo front page) with the Contributors list.
 10. Setup screen text: app name changed to "Sliver Game Panel", Contributors card updated to match the README, and the ideas/requests line now points to the Contributors contact.
+11. GitHub About description set by hand by the maintainer.
