@@ -68,11 +68,9 @@ import kotlinx.coroutines.launch
  *
  * The QS tile ([com.sliver.gamepanel.tile.SliverTileService]) is the sole starter/stopper of this
  * service (toggle-revamp task 1/2) — it starts this service on tap-to-show and stops it on
- * tap-to-hide via `OverlayServiceState.isRunning`. `SliverAccessibilityService` used to also
- * start/stop this service on watched-app foreground/background transitions; that job was removed
- * entirely in toggle-revamp task 2 (see `CONTEXT.md`'s "Accessibility service" entry and
- * `specs/sliver-toggle-revamp/plan.md`), so nothing here tracks a foreground package anymore — the
- * shelf header and foreground-service notification both show a static "Sliver" label. Show ==
+ * tap-to-hide via `OverlayServiceState.isRunning`. Nothing here tracks a foreground package (see
+ * `CONTEXT.md`'s "Accessibility service" entry); the shelf header shows a static "Sliver" label and
+ * the foreground-service notification shows "Sliver Game Panel". Show ==
  * service created; hide == service destroyed.
  *
  * ## Foreground-service type
@@ -87,8 +85,8 @@ import kotlinx.coroutines.launch
  *
  * [onDestroy] removes the sliver view from the WindowManager, destroys the [OverlayLifecycleOwner],
  * and stops foreground/notification. [onTaskRemoved] is handled to stop cleanly if the app's task
- * is swiped away while a watched app is (somehow) still foreground — a defensive belt-and-braces
- * stop, not core logic (the accessibility service is the primary stop trigger).
+ * is swiped away while the overlay is still on — a defensive belt-and-braces stop, not core logic
+ * (the QS tile is the primary stop trigger).
  */
 class OverlayService : Service() {
 
@@ -123,7 +121,7 @@ class OverlayService : Service() {
     /**
      * Task 12: `Choreographer`-frame-callback-based display-smoothness *estimate* (AC8 — see
      * [FpsEstimator]'s own class doc comment for why this is honestly labeled an estimate, not the
-     * watched app's true framerate). Started/stopped identically to [telemetrySampler] — this
+     * game's true framerate). Started/stopped identically to [telemetrySampler] — this
      * service's own lifecycle already *is* the "sliver/shelf visible" window (see this class's top
      * doc comment), so `onCreate`/`onDestroy` are the correct, minimal start/stop points here too.
      * [FpsEstimator.fpsEstimate] is collected (task 13) alongside [telemetrySampler.snapshots] —
@@ -266,7 +264,7 @@ class OverlayService : Service() {
     // per those sections' own doc comments), `tempAlertEnabled`/`tempAlertThresholdCelsius` are
     // collected LIVE via `settingsRepository.settings.collectAsState(...)` inside both
     // `addSliverWindow`'s and `addShelfWindow`'s `setContent` blocks. This is deliberate: the
-    // sliver window is long-lived (added once per watched-app session) and must start/stop pulsing
+    // sliver window is long-lived (added once per overlay session) and must start/stop pulsing
     // the moment the always-running `telemetrySampler` crosses the threshold or the user disables
     // the alert from the (separately windowed) Stats tab — waiting for the next window-add would
     // mean the pulse could only ever change on the next drawer open/close, which fails this task's
@@ -1475,9 +1473,9 @@ class OverlayService : Service() {
      * for ~200 ms after the OS calls [onDestroy], but `onDestroy` must return promptly and the
      * window is torn down immediately, so a reliable animated fade-out isn't feasible here. The
      * removal is therefore immediate; fade-out is deferred/best-effort and documented as such. In
-     * practice the whole window vanishing on watched-app-leave reads acceptably given the tiny,
-     * near-invisible sliver. (A future task could pre-run a fade before stopService is called from
-     * the accessibility service, but that's out of task-7 scope.)
+     * practice the whole window vanishing when the tile turns the overlay off reads acceptably given
+     * the tiny, near-invisible sliver. (A future task could pre-run a fade before stopService is
+     * called from the tile, but that's out of task-7 scope.)
      */
     private fun removeSliverWindow() {
         sliverView?.let { view ->

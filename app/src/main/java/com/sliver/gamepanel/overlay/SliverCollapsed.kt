@@ -103,7 +103,7 @@ private val FullMotionDurationScale = object : MotionDurationScale {
 }
 
 /**
- * The collapsed sliver — the slim tab docked to a screen edge while a watched app is foreground.
+ * The collapsed sliver — the slim tab docked to a screen edge while the overlay is on.
  *
  * Two styles (from [SliverStyle], read from user settings by the service):
  *  - [SliverStyle.THIN_LINE] (default): a ~3 dp x ~75 dp lit line carrying the spectral-violet glow

@@ -19,7 +19,7 @@ import kotlinx.coroutines.launch
  * `Choreographer` vsync frame callback — i.e. how smoothly the display pipeline itself is ticking
  * while the overlay is alive, not whether the emulated game underneath is actually rendering a new
  * frame on every one of those vsyncs. CONTEXT.md is explicit that this must always be surfaced
- * honestly as "an estimate", never implied to be the watched app's true framerate — see AC8
+ * honestly as "an estimate", never implied to be the game's true framerate — see AC8
  * ("no attempt is made to read the emulator's true framerate") and `ShelfStatsTab.kt`'s
  * `FpsHeroRow`, which already labels this metric "FRAME RATE" / "display-smoothness estimate" as
  * static placeholder copy from task 10 (unchanged by this task — see task note).
