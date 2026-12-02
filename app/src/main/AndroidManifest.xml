@@ -61,7 +61,7 @@
         <!--
           Foreground-package detection (task 6) + Phase 2 tap dispatch. android:name must remain
           exactly ".service.SliverAccessibilityService" (i.e.
-          com.peteybytes.sliver.service.SliverAccessibilityService) to match the
+          com.sliver.gamepanel.service.SliverAccessibilityService) to match the
           ACCESSIBILITY_SERVICE_COMPONENT constant in ui/config/PermissionState.kt, which the
           onboarding walkthrough (task 5) uses to check enabled-state.
         -->

@@ -1,0 +1,122 @@
+package com.sliver.gamepanel.data.model
+
+import kotlinx.serialization.Serializable
+import java.util.UUID
+
+/**
+ * A single per-orientation placement of a [Target]: normalized center coordinate + radius.
+ *
+ * Normalized (0f..1f in each axis, matching the fraction-of-screen-dimension convention already
+ * used by `Settings.sliverOffsetPortrait`/`sliverOffsetLandscape`), not raw px/dp, so a placement
+ * survives resolution/density changes and orientation-specific screen dimensions sanely.
+ * [radius] is normalized against the smaller screen dimension (defined precisely by the placement
+ * editor in task P3, which is what actually renders these); this task only needs a stable
+ * normalized number to round-trip, not the render-time math.
+ */
+@Serializable
+data class Placement(
+    val centerX: Float,
+    val centerY: Float,
+    val radius: Float,
+)
+
+/**
+ * A saved on-screen tap point belonging to a [Profile] (spec.md "Mapping" vocabulary).
+ *
+ * [portrait]/[landscape] are independently nullable — a target may be placed in one orientation
+ * only, or both. `null` in either slot is the explicit "no placement here" state, distinct from a
+ * placement at `(0f, 0f)`; task P6 ("Orientation handling") suspends a target (shows a "remap for
+ * this orientation" hint instead of firing) when the *current* orientation's slot is null. Two
+ * nullable fields were chosen over an enum-keyed map (e.g. `Map<Orientation, Placement>`) because
+ * there are exactly two orientations, both fields are always relevant, and two plain nullable
+ * properties keep the JSON flat and the "is this orientation placed?" check a simple null-check
+ * rather than a map lookup - no meaningful behavior would be gained from generality here since a
+ * third orientation will never exist.
+ *
+ * [keycodes] is a set (not a single keycode) because the spec allows binding a target to a
+ * physical-button *combo*, not just one button.
+ *
+ * [label] is optional freeform text shown in edit mode only (per spec: "glyphs only in edit mode").
+ *
+ * [id] is a stable identity independent of list position, needed so P3's editor can update/remove
+ * a specific target without relying on index (which shifts under concurrent list mutation).
+ */
+@Serializable
+data class Target(
+    val id: String = UUID.randomUUID().toString(),
+    val portrait: Placement? = null,
+    val landscape: Placement? = null,
+    val keycodes: Set<Int> = emptySet(),
+    val label: String? = null,
+)
+
+/**
+ * A named, standalone map of [Target]s (spec.md "Profile / map profile"). Profiles are global -
+ * a flat list shared across the whole app, not tied to any particular emulator - and renamable.
+ *
+ * [id] is a stable identity independent of [ProfilesState.profiles]' list order/the display
+ * [name], so renaming a profile or reordering the list never invalidates
+ * [ProfilesState.activeProfileId] or any other reference to it.
+ */
+@Serializable
+data class Profile(
+    val id: String = UUID.randomUUID().toString(),
+    val name: String,
+    val targets: List<Target> = emptyList(),
+)
+
+/**
+ * Top-level persisted state for the Mapping feature (Phase 2), persisted via
+ * [com.sliver.gamepanel.data.SettingsRepository]. Exactly one profile is active at a time
+ * ([activeProfileId]), switchable via the drawer selector (task P2 — not built by this task).
+ *
+ * Switching profiles or toggling mapping on/off must never erase bindings (AC12): this is a plain
+ * flat list plus an id reference, so every profile's targets remain intact in [profiles] regardless
+ * of which one is active or whether mapping is toggled on/off (the toggle itself is a separate
+ * `Settings` field added by task P2, not stored here).
+ *
+ * There is no sensible non-empty default profile content, so [DEFAULT_PROFILE_ID]/the single
+ * seeded "Default" profile below exist purely so
+ * [ProfilesState] is never in a nonsensical "no active profile" state on first run - see
+ * [ProfilesStateSerializer.defaultValue] in `SliverSerializers.kt`.
+ */
+@Serializable
+data class ProfilesState(
+    val profiles: List<Profile> = listOf(DEFAULT_PROFILE),
+    val activeProfileId: String = DEFAULT_PROFILE.id,
+) {
+    /**
+     * Enforces the "there is always at least one profile" invariant. If [profiles] is empty, returns
+     * a state holding a single fresh [DEFAULT_PROFILE] as the active profile; otherwise returns
+     * `this` unchanged. Applied at the deserialization boundary
+     * ([ProfilesStateSerializer.readFrom]) so no loaded/migrated state can ever present an empty
+     * profile list to the UI. This is the guarantee that lets [ProfileDeletion] drop its old
+     * "Default is permanently undeletable" special case: Default can now be deleted like any other
+     * profile (as long as it isn't the last one), and if the list somehow reaches empty a new
+     * Default is recreated here.
+     */
+    fun ensureNonEmpty(): ProfilesState =
+        if (profiles.isEmpty()) {
+            ProfilesState(profiles = listOf(DEFAULT_PROFILE), activeProfileId = DEFAULT_PROFILE_ID)
+        } else {
+            this
+        }
+
+    companion object {
+        /**
+         * Fixed (not random) id/name for the seeded first-run default profile, so
+         * [ProfilesStateSerializer.defaultValue] is a stable, deterministic constant rather than a
+         * fresh random UUID minted on every JVM/process start (which would make `defaultValue`
+         * itself non-reproducible across reads, a subtle DataStore footgun since `defaultValue` is
+         * meant to be a stable fallback, not a moving target).
+         */
+        const val DEFAULT_PROFILE_ID: String = "default"
+        const val DEFAULT_PROFILE_NAME: String = "Default"
+
+        val DEFAULT_PROFILE: Profile = Profile(
+            id = DEFAULT_PROFILE_ID,
+            name = DEFAULT_PROFILE_NAME,
+            targets = emptyList(),
+        )
+    }
+}
