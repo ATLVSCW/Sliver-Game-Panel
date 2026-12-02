@@ -7,6 +7,7 @@ Newest first. Each entry says what was decided and, where useful, why.
 ### Agreed
 
 1. The repo's About description is set by a workflow (`.github/workflows/about.yml`) from `.github/about.txt`, because remote editing sessions cannot change repo settings. It runs only when that file changes, never builds anything, and needs the `ABOUT_TOKEN` secret (a fine-grained token for this repo only, with Administration read and write).
+2. The quick settings tile label, the status notification, and the accessibility service description say "Sliver Game Panel". The Setup screen line "find the Sliver tile" and the drawer header stay "Sliver".
 
 ## 2026-12-01
 

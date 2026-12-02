@@ -1424,7 +1424,7 @@ class OverlayService : Service() {
                 // notification, not something the user needs to act on.
                 NotificationManager.IMPORTANCE_MIN,
             ).apply {
-                description = "Shown while the Sliver overlay is active over a watched app."
+                description = "Shown while the Sliver Game Panel overlay is active."
                 setShowBadge(false)
             }
             nm.createNotificationChannel(channel)
@@ -1433,8 +1433,8 @@ class OverlayService : Service() {
 
     private fun buildNotification(): Notification =
         Notification.Builder(this, CHANNEL_ID)
-            .setContentTitle("Sliver")
-            .setContentText("Sliver is active")
+            .setContentTitle("Sliver Game Panel")
+            .setContentText("Sliver Game Panel is active")
             .setSmallIcon(android.R.drawable.ic_menu_view)
             .setOngoing(true)
             .setShowWhen(false)
