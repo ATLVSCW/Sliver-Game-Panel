@@ -1,0 +1,31 @@
+name: Update About
+
+# Sets the repo's About description from .github/about.txt.
+# Runs only when that file (or this workflow) changes on main, or by hand.
+# Never builds or releases anything.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/about.txt
+      - .github/workflows/about.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  about:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set About description
+        env:
+          GH_TOKEN: ${{ secrets.ABOUT_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::warning::ABOUT_TOKEN secret is not set. Skipping."
+            exit 0
+          fi
+          gh repo edit "$GITHUB_REPOSITORY" --description "$(cat .github/about.txt)"
