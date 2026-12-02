@@ -44,5 +44,5 @@
     <string name="onboarding_tab_setup">Setup</string>
 
     <!-- Accessibility service system-settings description (task 6) -->
-    <string name="accessibility_service_description">Sliver uses this service only to capture your controller\'s button presses and dispatch mapped ones as taps on screen. No other data is read, recorded, or transmitted — Sliver is fully offline.</string>
+    <string name="accessibility_service_description">Sliver Game Panel uses this service only to capture your controller\'s button presses and dispatch mapped ones as taps on screen. No other data is read, recorded, or transmitted — Sliver Game Panel is fully offline.</string>
 </resources>

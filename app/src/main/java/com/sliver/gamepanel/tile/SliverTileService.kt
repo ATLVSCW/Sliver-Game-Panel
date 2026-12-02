@@ -87,7 +87,7 @@ class SliverTileService : TileService() {
     private fun applyTileState(running: Boolean) {
         val tile = qsTile ?: return
         tile.state = if (running) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
-        tile.label = "Sliver"
+        tile.label = "Sliver Game Panel"
         tile.subtitle = if (running) "Showing" else "Show sliver"
         tile.updateTile()
     }
