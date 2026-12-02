@@ -24,7 +24,7 @@ class KeyCaptureResolverTest {
     private val L1 = KeyEvent.KEYCODE_BUTTON_L1
     private val R1 = KeyEvent.KEYCODE_BUTTON_R1
     private val DPAD_UP = KeyEvent.KEYCODE_DPAD_UP
-    private val VOLUME_UP = KeyEvent.KEYCODE_VOLUME_UP
+    private val BACK = KeyEvent.KEYCODE_BACK
     private val KEYBOARD_Q = KeyEvent.KEYCODE_Q
 
     private fun target(vararg keycodes: Int) = Target(keycodes = keycodes.toSet())
@@ -184,41 +184,79 @@ class KeyCaptureResolverTest {
         assertNull(repeatDown.firedTarget) // ...but no second tap
     }
 
-    // --- Non-gamepad keys are never consumed, even if somehow "bound" -----------------------------
+    // --- Non-bindable keys are never consumed, even if somehow "bound" -----------------------------
 
     @Test
-    fun `volume key is never consumed even if a target lists it`() {
+    fun `back key is never consumed even if a target lists it`() {
         val resolver = KeyCaptureResolver()
-        val malformed = target(VOLUME_UP)
+        val malformed = target(BACK)
 
-        val decision = resolver.down(VOLUME_UP, targets = listOf(malformed))
+        val decision = resolver.down(BACK, targets = listOf(malformed))
 
         assertFalse(decision.consume)
         assertNull(decision.firedTarget)
     }
 
     @Test
-    fun `keyboard key is never consumed`() {
+    fun `unbound keyboard key passes through`() {
         val resolver = KeyCaptureResolver()
         val bound = target(A)
 
         val decision = resolver.down(KEYBOARD_Q, targets = listOf(bound))
 
         assertFalse(decision.consume)
+        assertNull(decision.firedTarget)
     }
 
     @Test
-    fun `a combo pairing a gamepad button with a non-gamepad key can never complete`() {
+    fun `bound keyboard key is consumed and fires its target`() {
         val resolver = KeyCaptureResolver()
-        val malformedCombo = target(L1, VOLUME_UP)
+        val bound = target(KEYBOARD_Q)
+
+        val down = resolver.down(KEYBOARD_Q, targets = listOf(bound))
+        val up = resolver.up(KEYBOARD_Q, targets = listOf(bound))
+
+        assertTrue(down.consume)
+        assertEquals(bound, down.firedTarget)
+        assertTrue(up.consume)
+        assertEquals(listOf(bound), up.releasedTargets)
+    }
+
+    @Test
+    fun `combo of a controller button and a keyboard key completes`() {
+        val resolver = KeyCaptureResolver()
+        val combo = target(L1, KEYBOARD_Q)
+
+        val l1 = resolver.down(L1, targets = listOf(combo))
+        val q = resolver.down(KEYBOARD_Q, targets = listOf(combo))
+
+        assertNull(l1.firedTarget)
+        assertEquals(combo, q.firedTarget)
+    }
+
+    @Test
+    fun `bound keyboard key passes through while a text box is open`() {
+        val resolver = KeyCaptureResolver()
+        val bound = target(KEYBOARD_Q)
+
+        val decision = resolver.down(KEYBOARD_Q, editorOpen = true, targets = listOf(bound))
+
+        assertFalse(decision.consume)
+        assertNull(decision.firedTarget)
+    }
+
+    @Test
+    fun `a combo pairing a gamepad button with a non-bindable key can never complete`() {
+        val resolver = KeyCaptureResolver()
+        val malformedCombo = target(L1, BACK)
 
         val l1 = resolver.down(L1, targets = listOf(malformedCombo))
-        val vol = resolver.down(VOLUME_UP, targets = listOf(malformedCombo))
+        val back = resolver.down(BACK, targets = listOf(malformedCombo))
 
         assertTrue(l1.consume) // L1 is a bound gamepad component, consumed
         assertNull(l1.firedTarget)
-        assertFalse(vol.consume) // volume never tracked/consumed, so the chord never completes
-        assertNull(vol.firedTarget)
+        assertFalse(back.consume) // Back is never tracked/consumed, so the chord never completes
+        assertNull(back.firedTarget)
     }
 
     // --- Editor-open fully suspends the filter ----------------------------------------------------

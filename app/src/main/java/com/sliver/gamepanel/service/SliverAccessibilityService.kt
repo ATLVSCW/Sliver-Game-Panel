@@ -181,7 +181,9 @@ class SliverAccessibilityService : AccessibilityService() {
             keyCode = event.keyCode,
             action = event.action,
             mappingEnabled = mappingEnabledCache,
-            editorOpen = AppState.isPlacementEditorOpen.value,
+            // The shelf's own text box counts as "editor open" too, so mapped keyboard keys still
+            // type into it instead of tapping the screen.
+            editorOpen = AppState.isPlacementEditorOpen.value || AppState.isShelfTextInputOpen.value,
             targets = activeProfileTargetsCache,
         )
         decision.firedTarget?.let { onBoundTargetFired(it) }

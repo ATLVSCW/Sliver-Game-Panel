@@ -1,6 +1,7 @@
 package com.sliver.gamepanel.overlay
 
 import android.view.KeyEvent
+import com.sliver.gamepanel.service.BindableKeys
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -353,7 +354,7 @@ private fun StepperButton(symbol: String, onClick: () -> Unit) {
 
 // ---- prompt bubble ----
 
-/** "press the key on the physical controller" prompt (mockup `.prompt`), with a cancel affordance. */
+/** "press a controller button or keyboard key" prompt (mockup `.prompt`), with a cancel affordance. */
 @Composable
 private fun PromptBubble(onCancel: () -> Unit) {
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -365,7 +366,7 @@ private fun PromptBubble(onCancel: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Text(text = "Press the button on the physical controller", style = SansSmall, color = Ink)
+            Text(text = "Press a controller button or keyboard key", style = SansSmall, color = Ink)
             Text(
                 text = "(hold several for a combo)",
                 style = MonoCaption,
@@ -536,5 +537,71 @@ private fun keycodeGlyph(keyCode: Int): String = when (keyCode) {
     KeyEvent.KEYCODE_DPAD_LEFT -> "←"
     KeyEvent.KEYCODE_DPAD_RIGHT -> "→"
     KeyEvent.KEYCODE_DPAD_CENTER -> "●"
+    else -> if (BindableKeys.isKeyboardKey(keyCode)) "⌨" + keyboardKeyName(keyCode) else keyCode.toString()
+}
+
+/**
+ * Short name for a keyboard key, shown after a "⌨" mark so a keyboard letter (for example "⌨A")
+ * is never confused with the controller button of the same letter ("A").
+ */
+private fun keyboardKeyName(keyCode: Int): String = when (keyCode) {
+    in KeyEvent.KEYCODE_A..KeyEvent.KEYCODE_Z -> ('A' + (keyCode - KeyEvent.KEYCODE_A)).toString()
+    in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 -> ('0' + (keyCode - KeyEvent.KEYCODE_0)).toString()
+    in KeyEvent.KEYCODE_NUMPAD_0..KeyEvent.KEYCODE_NUMPAD_9 -> "Num" + (keyCode - KeyEvent.KEYCODE_NUMPAD_0)
+    in KeyEvent.KEYCODE_F1..KeyEvent.KEYCODE_F12 -> "F" + (keyCode - KeyEvent.KEYCODE_F1 + 1)
+    KeyEvent.KEYCODE_SPACE -> "Space"
+    KeyEvent.KEYCODE_ENTER -> "Enter"
+    KeyEvent.KEYCODE_NUMPAD_ENTER -> "NumEnter"
+    KeyEvent.KEYCODE_TAB -> "Tab"
+    KeyEvent.KEYCODE_ESCAPE -> "Esc"
+    KeyEvent.KEYCODE_MINUS -> "-"
+    KeyEvent.KEYCODE_EQUALS -> "="
+    KeyEvent.KEYCODE_LEFT_BRACKET -> "["
+    KeyEvent.KEYCODE_RIGHT_BRACKET -> "]"
+    KeyEvent.KEYCODE_BACKSLASH -> "\\"
+    KeyEvent.KEYCODE_SEMICOLON -> ";"
+    KeyEvent.KEYCODE_APOSTROPHE -> "'"
+    KeyEvent.KEYCODE_COMMA -> ","
+    KeyEvent.KEYCODE_PERIOD -> "."
+    KeyEvent.KEYCODE_SLASH -> "/"
+    KeyEvent.KEYCODE_GRAVE -> "`"
+    KeyEvent.KEYCODE_NUMPAD_ADD -> "Num+"
+    KeyEvent.KEYCODE_NUMPAD_SUBTRACT -> "Num-"
+    KeyEvent.KEYCODE_NUMPAD_MULTIPLY -> "Num*"
+    KeyEvent.KEYCODE_NUMPAD_DIVIDE -> "Num/"
+    KeyEvent.KEYCODE_NUMPAD_DOT -> "Num."
+    KeyEvent.KEYCODE_INSERT -> "Ins"
+    KeyEvent.KEYCODE_FORWARD_DEL -> "Del"
+    KeyEvent.KEYCODE_MOVE_HOME -> "Home"
+    KeyEvent.KEYCODE_MOVE_END -> "End"
+    KeyEvent.KEYCODE_PAGE_UP -> "PgUp"
+    KeyEvent.KEYCODE_PAGE_DOWN -> "PgDn"
+    KeyEvent.KEYCODE_DEL -> "Bksp"
+    KeyEvent.KEYCODE_NUMPAD_EQUALS -> "Num="
+    KeyEvent.KEYCODE_NUMPAD_COMMA -> "Num,"
+    KeyEvent.KEYCODE_NUMPAD_LEFT_PAREN -> "Num("
+    KeyEvent.KEYCODE_NUMPAD_RIGHT_PAREN -> "Num)"
+    KeyEvent.KEYCODE_SHIFT_LEFT, KeyEvent.KEYCODE_SHIFT_RIGHT -> "Shift"
+    KeyEvent.KEYCODE_CTRL_LEFT, KeyEvent.KEYCODE_CTRL_RIGHT -> "Ctrl"
+    KeyEvent.KEYCODE_ALT_LEFT, KeyEvent.KEYCODE_ALT_RIGHT -> "Alt"
+    KeyEvent.KEYCODE_META_LEFT, KeyEvent.KEYCODE_META_RIGHT -> "Win"
+    KeyEvent.KEYCODE_FUNCTION -> "Fn"
+    KeyEvent.KEYCODE_CAPS_LOCK -> "Caps"
+    KeyEvent.KEYCODE_NUM_LOCK -> "NumLk"
+    KeyEvent.KEYCODE_SCROLL_LOCK -> "ScrLk"
+    KeyEvent.KEYCODE_SYSRQ -> "PrtSc"
+    KeyEvent.KEYCODE_BREAK -> "Pause"
+    KeyEvent.KEYCODE_MENU -> "Menu"
+    KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> "Play"
+    KeyEvent.KEYCODE_MEDIA_PLAY -> "Play"
+    KeyEvent.KEYCODE_MEDIA_PAUSE -> "Pause"
+    KeyEvent.KEYCODE_MEDIA_STOP -> "Stop"
+    KeyEvent.KEYCODE_MEDIA_NEXT -> "Next"
+    KeyEvent.KEYCODE_MEDIA_PREVIOUS -> "Prev"
+    KeyEvent.KEYCODE_MEDIA_REWIND -> "Rew"
+    KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> "FF"
+    KeyEvent.KEYCODE_VOLUME_UP -> "Vol+"
+    KeyEvent.KEYCODE_VOLUME_DOWN -> "Vol-"
+    KeyEvent.KEYCODE_VOLUME_MUTE, KeyEvent.KEYCODE_MUTE -> "Mute"
     else -> keyCode.toString()
 }

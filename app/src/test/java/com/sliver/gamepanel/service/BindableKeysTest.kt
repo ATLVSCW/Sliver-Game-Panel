@@ -1,0 +1,63 @@
+package com.sliver.gamepanel.service
+
+import android.view.KeyEvent
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Plain-JVM tests for [BindableKeys]. Only `KeyEvent.KEYCODE_*` constants are referenced. */
+class BindableKeysTest {
+
+    @Test
+    fun `controller buttons and D-pad are bindable but not keyboard keys`() {
+        listOf(
+            KeyEvent.KEYCODE_BUTTON_A,
+            KeyEvent.KEYCODE_BUTTON_L1,
+            KeyEvent.KEYCODE_BUTTON_16,
+            KeyEvent.KEYCODE_DPAD_UP,
+        ).forEach {
+            assertTrue(BindableKeys.isBindable(it))
+            assertFalse(BindableKeys.isKeyboardKey(it))
+        }
+    }
+
+    @Test
+    fun `common keyboard keys are bindable`() {
+        listOf(
+            KeyEvent.KEYCODE_A,
+            KeyEvent.KEYCODE_Z,
+            KeyEvent.KEYCODE_0,
+            KeyEvent.KEYCODE_9,
+            KeyEvent.KEYCODE_NUMPAD_5,
+            KeyEvent.KEYCODE_F1,
+            KeyEvent.KEYCODE_F12,
+            KeyEvent.KEYCODE_SPACE,
+            KeyEvent.KEYCODE_ENTER,
+            KeyEvent.KEYCODE_ESCAPE,
+            KeyEvent.KEYCODE_COMMA,
+            KeyEvent.KEYCODE_PAGE_DOWN,
+            KeyEvent.KEYCODE_DEL,
+            KeyEvent.KEYCODE_SHIFT_LEFT,
+            KeyEvent.KEYCODE_CTRL_LEFT,
+            KeyEvent.KEYCODE_ALT_LEFT,
+            KeyEvent.KEYCODE_META_LEFT,
+            KeyEvent.KEYCODE_CAPS_LOCK,
+            KeyEvent.KEYCODE_SYSRQ,
+            KeyEvent.KEYCODE_MENU,
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+            KeyEvent.KEYCODE_VOLUME_UP,
+        ).forEach {
+            assertTrue(BindableKeys.isBindable(it))
+            assertTrue(BindableKeys.isKeyboardKey(it))
+        }
+    }
+
+    @Test
+    fun `Back, Home, and power are never bindable`() {
+        listOf(
+            KeyEvent.KEYCODE_BACK,
+            KeyEvent.KEYCODE_HOME,
+            KeyEvent.KEYCODE_POWER,
+        ).forEach { assertFalse(BindableKeys.isBindable(it)) }
+    }
+}

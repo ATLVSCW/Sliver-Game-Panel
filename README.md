@@ -11,10 +11,10 @@ Sliver Game Panel is a lightweight Android overlay for emulator gaming on tablet
 5. **Stats.** Live CPU, GPU, and battery temperatures, FPS, and RAM use, each with a bar that turns from violet to amber to rose as it gets hotter or fuller. The stats stay on a strip down the side of the drawer while it is open.
 6. **Temperature alert.** Set a temperature, and the line pulses when it is crossed, even while the drawer is closed.
 7. **Celsius or Fahrenheit.** Pick which one is shown everywhere.
-8. **Button mapping.** Map a controller button, or a combination of buttons, to a spot on the screen. Pressing it taps that spot. This is for the on-screen-only buttons in emulators, like save state, load state, rewind, or the menu.
+8. **Button mapping.** Map a controller button, a keyboard key, or a combination of them, to a spot on the screen. Pressing it taps that spot. This is for the on-screen-only buttons in emulators, like save state, load state, rewind, or the menu.
 9. **Invisible during play.** Mapped spots show only while you are placing them. While you play, nothing is drawn over the game.
 10. **Profiles.** Save as many button maps as you want, name them (for example, one per game), and switch between them from the drawer.
-11. **Mapping on/off switch.** Turn mapping off without losing anything. When it is off, your controller buttons go straight to the emulator.
+11. **Mapping on/off switch.** Turn mapping off without losing anything. When it is off, your controller buttons and keyboard keys go straight to the app, so you can type normally.
 12. **Portrait and landscape.** Spots are saved for each orientation. A spot placed in landscape is paused in portrait instead of tapping the wrong place.
 13. **Quick settings tile.** Turn Sliver Game Panel on or off from the quick settings pull-down, over any app. If it was on, it comes back on after a restart.
 
@@ -28,7 +28,7 @@ Sliver Game Panel is a lightweight Android overlay for emulator gaming on tablet
 ## Permissions
 
 1. **Display over other apps.** Draws the line and the drawer on top of the emulator.
-2. **Accessibility service.** Used for one job only: catching your mapped controller buttons and turning them into taps on the screen. No other data is read or collected.
+2. **Accessibility service.** Used for one job only: catching your mapped controller buttons and keyboard keys and turning them into taps on the screen. No other data is read or collected.
 3. **Notifications.** Shows the status notification that keeps the overlay running while it is on.
 
 Sliver Game Panel has no Internet permission and makes no network requests. Nothing leaves your device.

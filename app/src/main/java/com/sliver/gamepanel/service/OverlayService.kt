@@ -1271,7 +1271,10 @@ class OverlayService : Service() {
                         onShelfSizingModeChange = { mode -> onShelfSizingModeChanged(mode) },
                         onRenameActiveProfile = { name -> onRenameActiveProfileRequested(name) },
                         onDeleteActiveProfile = { onDeleteActiveProfileRequested() },
-                        onTextInputVisibilityChange = { visible -> setShelfWindowFocusable(visible) },
+                        onTextInputVisibilityChange = { visible ->
+                            AppState.setShelfTextInputOpen(visible)
+                            setShelfWindowFocusable(visible)
+                        },
                     )
                 }
             }
@@ -1311,6 +1314,8 @@ class OverlayService : Service() {
         shelfWindowRoot = null
         shelfLifecycleOwner?.destroy()
         shelfLifecycleOwner = null
+        // The name box can't outlive the shelf window that hosts it.
+        AppState.setShelfTextInputOpen(false)
     }
 
     /** Live-updates the shelf window's x position given a reveal distance in px (see section doc comment). */
