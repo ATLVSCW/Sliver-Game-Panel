@@ -2,6 +2,10 @@
 
 Newest first.
 
+## 2026-12-03
+
+1. Added `android:isAccessibilityTool="true"` to the accessibility service config (`res/xml/accessibility_service_config.xml`). Nothing else changed. Not yet built or tested on a device.
+
 ## 2026-12-02
 
 1. Keyboard keys can now be mapped, alongside controller buttons. New `service/BindableKeys.kt` holds the one list of mappable keys, used by both the editor and the play-time filter: every key that normally comes on a keyboard, including modifiers (Shift, Ctrl, Alt, Win, Fn, lock keys), Backspace, Print Screen, Pause, Menu, and the media and volume keys. Escape and the keyboard Home key are mappable. Only the Android Back key, the Android system Home key, and the power key are never mapped. Keyboard keys show as "⌨" plus the key name in the editor, so "⌨A" is not confused with controller "A". The editor prompt now reads "Press a controller button or keyboard key". Mapped keys pass through while the profile name box is open. Unit tests updated and added. Built as Build 1 (tag `build-1`, test pre-release); not yet tested on a device.

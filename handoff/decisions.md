@@ -2,6 +2,12 @@
 
 Newest first. Each entry says what was decided and, where useful, why.
 
+## 2026-12-03
+
+### Agreed
+
+1. The accessibility service is marked as an accessibility tool (`android:isAccessibilityTool="true"`). Android's Permission controller keeps showing "this app can view and control your screen" reminders, and it skips them for services marked this way. The reminder's notifications can't be turned off in Settings, and blocking them with ADB is unreliable. The flag does not change what the app can do. Google Play allows it only for real accessibility apps; this app is not distributed on Play. If it is ever published there, review this decision.
+
 ## 2026-12-02
 
 ### Agreed
