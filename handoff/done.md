@@ -4,7 +4,7 @@ Newest first.
 
 ## 2026-12-03
 
-1. Added `android:isAccessibilityTool="true"` to the accessibility service config (`res/xml/accessibility_service_config.xml`). Nothing else changed. Not yet built or tested on a device.
+1. Added `android:isAccessibilityTool="true"` to the accessibility service config (`res/xml/accessibility_service_config.xml`). Nothing else changed. Built as Build 2 (tag `build-2`, test pre-release); not yet tested on a device.
 
 ## 2026-12-02
 
