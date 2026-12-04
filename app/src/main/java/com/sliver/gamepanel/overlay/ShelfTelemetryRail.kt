@@ -15,11 +15,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.sliver.gamepanel.data.model.TemperatureUnit
 import com.sliver.gamepanel.ui.theme.DrawerDivider
 import com.sliver.gamepanel.ui.theme.DrawerPanel
+import com.sliver.gamepanel.ui.theme.Ink
 import com.sliver.gamepanel.ui.theme.InkFaint
 import com.sliver.gamepanel.ui.theme.MetricBand
 import com.sliver.gamepanel.ui.theme.MetricValueCompact
@@ -248,7 +250,7 @@ private fun RailMicroBarCell(
     fraction: Float,
 ) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(text = label, style = MonoLabel, color = InkFaint, textAlign = TextAlign.Center)
+        Text(text = label, style = MonoLabel, color = Ink, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
         Text(
             text = valueText,
             style = MetricValueCompact,
