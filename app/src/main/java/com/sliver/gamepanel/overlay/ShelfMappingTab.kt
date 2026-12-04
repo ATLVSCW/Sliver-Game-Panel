@@ -637,12 +637,17 @@ private fun NamePromptDialog(
                     .fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                ShelfButton(text = "Cancel", onClick = onDismiss, modifier = Modifier.weight(1f))
                 ShelfButton(
                     text = confirmLabel,
                     onClick = { onConfirm(text) },
                     modifier = Modifier.weight(1f),
                     enabled = isValid,
+                )
+                ShelfButton(
+                    text = "Cancel",
+                    onClick = onDismiss,
+                    modifier = Modifier.weight(1f),
+                    textColor = InkFaint,
                 )
             }
         }
