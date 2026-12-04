@@ -393,7 +393,8 @@ private fun DeleteProfileDialog(
 
 /**
  * A plain, full-size button (at least 44 dp tall) for this tab and its pop-ups. [filled] false
- * leaves just the outline, used for the quiet "Delete profile" button.
+ * leaves just the outline, used for the quiet "Delete profile" button. [enabled] false greys the
+ * text and ignores taps (for example Create while the name is blank).
  */
 @Composable
 private fun ShelfButton(
@@ -402,6 +403,7 @@ private fun ShelfButton(
     modifier: Modifier = Modifier,
     textColor: Color = VioletRich,
     filled: Boolean = true,
+    enabled: Boolean = true,
 ) {
     Box(
         modifier = modifier
@@ -409,7 +411,7 @@ private fun ShelfButton(
             .clip(RoundedCornerShape(10.dp))
             .then(if (filled) Modifier.background(ShelfButtonFill) else Modifier)
             .border(1.dp, DrawerDivider, RoundedCornerShape(10.dp))
-            .shelfTappable { onClick() }
+            .shelfTappable(enabled = enabled) { onClick() }
             .padding(horizontal = 6.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -417,21 +419,11 @@ private fun ShelfButton(
         Text(
             text = text,
             style = TabButtonText,
-            color = textColor,
+            color = if (enabled) textColor else InkFaint,
             maxLines = 1,
             softWrap = false,
         )
     }
-}
-
-@Composable
-private fun TextActionLabel(text: String, onClick: () -> Unit) {
-    Text(
-        text = text,
-        style = TabSmall,
-        color = Spectral,
-        modifier = Modifier.shelfTappable { onClick() },
-    )
 }
 
 /**
@@ -640,16 +632,17 @@ private fun NamePromptDialog(
                 )
             }
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(18.dp, Alignment.End),
-                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .padding(top = 4.dp)
+                    .fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                TextActionLabel(text = "Cancel", onClick = onDismiss)
-                Text(
+                ShelfButton(text = "Cancel", onClick = onDismiss, modifier = Modifier.weight(1f))
+                ShelfButton(
                     text = confirmLabel,
-                    style = TabSmall,
-                    color = if (isValid) Spectral else InkFaint,
-                    modifier = Modifier.shelfTappable(enabled = isValid) { onConfirm(text) },
+                    onClick = { onConfirm(text) },
+                    modifier = Modifier.weight(1f),
+                    enabled = isValid,
                 )
             }
         }
