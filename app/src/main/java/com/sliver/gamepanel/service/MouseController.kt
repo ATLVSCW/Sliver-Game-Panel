@@ -170,14 +170,59 @@ class MouseController(
             if (step.dxPx == 0f && step.dyPx == 0f && dt > 0f) {
                 frameLoopRunning = false
                 math.reset()
+                edgePushStartedAt = 0L
                 return
             }
             lastX = (lastX + step.dxPx).coerceIn(0f, w - 1f)
             lastY = (lastY + step.dyPx).coerceIn(0f, h - 1f)
             view.moveTo(lastX, lastY)
+            checkEdgeFlip(sx, w, h)
             wake()
             Choreographer.getInstance().postFrameCallback(this)
         }
+    }
+
+    // ---- edge flip ----
+
+    /** When the pointer started pushing into the left or right edge (0 = not pushing). */
+    private var edgePushStartedAt = 0L
+    private var lastFlipAt = 0L
+
+    /**
+     * Edge flip: pushing the pointer into the left or right edge for [EDGE_FLIP_DELAY_MS] swipes the
+     * screen one page that way (home screen pages, photos, e-books); keep pushing to flip again every
+     * [EDGE_FLIP_REPEAT_MS]. The swipe starts well inside the edge so Android's back swipe never
+     * triggers.
+     */
+    private fun checkEdgeFlip(turnedStickX: Float, w: Float, h: Float) {
+        val atRight = lastX >= w - 1f && turnedStickX > EDGE_PUSH_MIN
+        val atLeft = lastX <= 0f && turnedStickX < -EDGE_PUSH_MIN
+        if (!atRight && !atLeft) {
+            edgePushStartedAt = 0L
+            return
+        }
+        val now = SystemClock.uptimeMillis()
+        if (edgePushStartedAt == 0L) {
+            edgePushStartedAt = now
+            return
+        }
+        if (now - edgePushStartedAt < EDGE_FLIP_DELAY_MS) return
+        if (now - lastFlipAt < EDGE_FLIP_REPEAT_MS) return
+        lastFlipAt = now
+        flipPage(towardRight = atRight, w = w, h = h)
+    }
+
+    /** One page swipe: at the right edge the finger moves right to left (next page), and the reverse. */
+    private fun flipPage(towardRight: Boolean, w: Float, h: Float) {
+        onTakeOverTouch()
+        val y = lastY.coerceIn(h * 0.2f, h * 0.8f)
+        val (fromX, toX) = if (towardRight) w * 0.85f to w * 0.25f else w * 0.15f to w * 0.75f
+        val path = Path().apply {
+            moveTo(fromX, y)
+            lineTo(toX, y)
+        }
+        val stroke = GestureDescription.StrokeDescription(path, 0L, EDGE_FLIP_SWIPE_MS)
+        service.dispatchGesture(GestureDescription.Builder().addStroke(stroke).build(), null, mainHandler)
     }
 
     // ---- fade ----
@@ -404,6 +449,10 @@ class MouseController(
         const val FADED_ALPHA = 0.33f
         const val DEFAULT_POINTER_DP = 24f
         const val LONG_PRESS_MS = 650L
+        const val EDGE_PUSH_MIN = 0.5f
+        const val EDGE_FLIP_DELAY_MS = 500L
+        const val EDGE_FLIP_REPEAT_MS = 1_000L
+        const val EDGE_FLIP_SWIPE_MS = 250L
         /** First touch of a left click: same length as a tap button's touch. */
         private const val DOWN_MS = 60L
         /** Each drag step's length, and how often a step is sent while held. */
