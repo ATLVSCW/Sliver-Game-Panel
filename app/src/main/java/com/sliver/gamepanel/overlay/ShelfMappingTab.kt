@@ -410,10 +410,17 @@ private fun ShelfButton(
             .then(if (filled) Modifier.background(ShelfButtonFill) else Modifier)
             .border(1.dp, DrawerDivider, RoundedCornerShape(10.dp))
             .shelfTappable { onClick() }
-            .padding(horizontal = 12.dp),
+            .padding(horizontal = 6.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text = text, style = TabButtonText, color = textColor)
+        // One line only: in a narrow pop-up the word must never break across lines.
+        Text(
+            text = text,
+            style = TabButtonText,
+            color = textColor,
+            maxLines = 1,
+            softWrap = false,
+        )
     }
 }
 
