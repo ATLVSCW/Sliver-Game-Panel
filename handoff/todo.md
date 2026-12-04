@@ -39,7 +39,7 @@ Problems found in testing go to the top. Finished items move to `done.md`.
         7. Keep the math in a pure class with unit tests, like `ScrollGestureMath`.
     11. Model: Stardew Valley's in-game mouse (an accelerating cursor, moved with a stick).
     12. Setup: picking "Mouse" from "+ Special" opens a small menu with four rows: Move (tap it, then push the stick), Left click, Right click, and Back (tap each, then press a button). Fill in any of them, tap Done, and the mouse circle is placed on screen. Rows left empty are not used.
-    13. Pointer look: an arrow like a computer mouse, pointing to the top left. Size still to decide.
+    13. Pointer look: an arrow like a computer mouse, pointing to the top left. Start at about 24dp tall; it can be made smaller after testing (the mouse circle's Size stepper could set it).
     14. Fade: after about 4 to 5 seconds without movement (start with 5), the pointer fades to faint (about a third visible). It never fully disappears while mapping is on, and comes back fully as soon as the stick moves.
     15. Start spot: wherever it was last used. It can never go off screen.
     16. Mapping off means off: the pointer disappears, like every other mapped button. It also hides while the drawer is open.
