@@ -86,8 +86,9 @@ private val EditorTitle = SansBody.copy(fontSize = 15.sp, lineHeight = 20.sp, fo
 private val EditorBody = SansBody.copy(fontSize = 15.sp, lineHeight = 20.sp)
 private val EditorCaption = SansSmall.copy(fontSize = 12.sp, lineHeight = 16.sp)
 private val EditorFieldText = SansSmall.copy(fontSize = 15.sp, lineHeight = 20.sp)
-private val EditorSizeText = SansBody.copy(fontSize = 18.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold)
-private val EditorStepperSymbol = SansBody.copy(fontSize = 26.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold)
+private val EditorSizeText = SansBody.copy(fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold)
+private val EditorSettingName = SansBody.copy(fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold)
+private val EditorStepperSymbol = SansBody.copy(fontSize = 20.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold)
 private val EditorToolCompact = SansBody.copy(fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold)
 
 /** "+ Add" and "Done" are wider than "+ Special", since they are used most. */
@@ -319,7 +320,6 @@ private fun ScrollArrowIcon(up: Boolean, color: Color, modifier: Modifier = Modi
 
 // ---- movable delete/label box ----
 
-private const val DELETE_AREA_WIDTH_DP = 280
 private const val DELETE_AREA_HEIGHT_DP = 52
 private const val DELETE_BOX_TOP_DP = 16
 
@@ -344,7 +344,9 @@ private fun DeleteLabelBox(
     val topMarginPx = with(density) { DELETE_BOX_TOP_DP.dp.toPx() }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        Row(
+        // Layout (approved mock): the delete area runs edge to edge on top; the drag handle sits in
+        // the middle row beside a shorter label field; Size, Distance, and Speed share the bottom row.
+        Column(
             modifier = Modifier
                 .offsetPx(controller.deleteBoxXPx, controller.deleteBoxYPx)
                 .onSizeChanged { size ->
@@ -352,58 +354,41 @@ private fun DeleteLabelBox(
                     controller.initDeleteBoxPosition(size.width.toFloat(), size.height.toFloat(), topMarginPx)
                 }
                 .frostedPill(cornerDp = 18)
-                .padding(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                .padding(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            DragHandle { dx, dy ->
-                controller.onDeleteBoxDrag(dx, dy, boxSize.width.toFloat(), boxSize.height.toFloat())
-            }
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+            Box(
+                modifier = Modifier
+                    .width(BOX_CONTENT_WIDTH_DP.dp)
+                    .height(DELETE_AREA_HEIGHT_DP.dp)
+                    .onGloballyPositioned { coords -> onDeleteAreaBounds(coords.boundsInRoot()) }
+                    .background(Rose.copy(alpha = 0.16f), RoundedCornerShape(12.dp))
+                    .border(1.5.dp, Rose.copy(alpha = 0.75f), RoundedCornerShape(12.dp)),
+                contentAlignment = Alignment.Center,
             ) {
-                Box(
-                    modifier = Modifier
-                        .width(DELETE_AREA_WIDTH_DP.dp)
-                        .height(DELETE_AREA_HEIGHT_DP.dp)
-                        .onGloballyPositioned { coords -> onDeleteAreaBounds(coords.boundsInRoot()) }
-                        .background(Rose.copy(alpha = 0.16f), RoundedCornerShape(12.dp))
-                        .border(1.5.dp, Rose.copy(alpha = 0.75f), RoundedCornerShape(12.dp)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = "Drag here to delete",
-                        style = EditorBody,
-                        color = DeleteAreaText,
-                        textAlign = TextAlign.Center,
-                    )
+                Text(
+                    text = "Drag here to delete",
+                    style = EditorBody,
+                    color = DeleteAreaText,
+                    textAlign = TextAlign.Center,
+                )
+            }
+            val sel = controller.selected
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                DragHandle { dx, dy ->
+                    controller.onDeleteBoxDrag(dx, dy, boxSize.width.toFloat(), boxSize.height.toFloat())
                 }
-                controller.selected?.let { sel ->
-                    // Radius stepper: shown only when tap-radius resize is enabled (dormant, default off).
-                    if (showStepper) {
-                        val radiusDp = with(density) { sel.radiusPx.toDp().value }.roundToInt()
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            StepperButton(symbol = "−", onClick = { controller.stepSelected(false) })
-                            Text(
-                                text = "Size $radiusDp",
-                                style = EditorSizeText,
-                                color = Ink,
-                                modifier = Modifier.padding(horizontal = 6.dp),
-                            )
-                            StepperButton(symbol = "+", onClick = { controller.stepSelected(true) })
-                        }
-                    }
+                if (sel != null) {
                     OutlinedTextField(
                         value = sel.label,
                         onValueChange = { controller.setSelectedLabel(it) },
                         singleLine = true,
                         placeholder = { Text(text = "Label (optional)", style = EditorFieldText, color = InkFaint) },
                         textStyle = EditorFieldText,
-                        modifier = Modifier.width(DELETE_AREA_WIDTH_DP.dp),
+                        modifier = Modifier.width(LABEL_FIELD_WIDTH_DP.dp),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedTextColor = Ink,
                             unfocusedTextColor = Ink,
@@ -411,26 +396,70 @@ private fun DeleteLabelBox(
                             unfocusedBorderColor = Seam,
                         ),
                     )
-                    // Scroll buttons only: Distance and Speed, at the bottom so they stand out.
+                }
+            }
+            if (sel != null && (showStepper || sel.action.isScroll)) {
+                Row(
+                    modifier = Modifier.width(BOX_CONTENT_WIDTH_DP.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    // Size: shown only when tap-radius resize is enabled.
+                    if (showStepper) {
+                        val radiusDp = with(density) { sel.radiusPx.toDp().value }.roundToInt()
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(text = "Size", style = EditorSettingName, color = Ink)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                StepperButton(symbol = "−", onClick = { controller.stepSelected(false) })
+                                StepperValue("$radiusDp")
+                                StepperButton(symbol = "+", onClick = { controller.stepSelected(true) })
+                            }
+                        }
+                    }
+                    // Scroll buttons only: Distance and Speed, each right beside its buttons.
                     if (sel.action.isScroll) {
-                        ScrollSettingRow(
-                            label = "Distance",
-                            valueText = "${sel.scrollDistancePercent}",
-                            onMinus = { controller.stepSelectedScrollDistance(false) },
-                            onPlus = { controller.stepSelectedScrollDistance(true) },
-                        )
-                        ScrollSettingRow(
-                            label = "Speed",
-                            valueText = "${sel.scrollSpeed}",
-                            onMinus = { controller.stepSelectedScrollSpeed(false) },
-                            onPlus = { controller.stepSelectedScrollSpeed(true) },
-                        )
+                        if (showStepper) {
+                            Box(
+                                modifier = Modifier
+                                    .width(1.dp)
+                                    .height(64.dp)
+                                    .background(Seam),
+                            )
+                        }
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            horizontalAlignment = Alignment.End,
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            CompactSetting(
+                                name = "Distance",
+                                valueText = "${sel.scrollDistancePercent}",
+                                onMinus = { controller.stepSelectedScrollDistance(false) },
+                                onPlus = { controller.stepSelectedScrollDistance(true) },
+                            )
+                            CompactSetting(
+                                name = "Speed",
+                                valueText = "${sel.scrollSpeed}",
+                                onMinus = { controller.stepSelectedScrollSpeed(false) },
+                                onPlus = { controller.stepSelectedScrollSpeed(true) },
+                            )
+                        }
                     }
                 }
             }
         }
     }
 }
+
+/** Box content width: drag handle (48) + gap (8) + label field. The delete area spans all of it. */
+private const val LABEL_FIELD_WIDTH_DP = 280
+private const val BOX_CONTENT_WIDTH_DP = 48 + 8 + LABEL_FIELD_WIDTH_DP
 
 /** Drag handle shared by the toolbar and the delete/label box: a 36 x 48 dp "⋮⋮" grip. */
 @Composable
@@ -490,7 +519,7 @@ private fun MoveArrowIcon(color: Color, modifier: Modifier = Modifier) {
 private fun StepperButton(symbol: String, onClick: () -> Unit) {
     Box(
         modifier = Modifier
-            .size(48.dp)
+            .size(36.dp)
             .background(Spectral.copy(alpha = 0.1f), CircleShape)
             .border(1.5.dp, Spectral.copy(alpha = 0.45f), CircleShape)
             .tapGesture(onClick),
@@ -500,30 +529,29 @@ private fun StepperButton(symbol: String, onClick: () -> Unit) {
     }
 }
 
-/** One scroll setting: name on the left, "−" value "+" on the right, as wide as the delete area. */
+/** One setting (Distance, Speed): its name right beside "−" value "+". */
 @Composable
-private fun ScrollSettingRow(label: String, valueText: String, onMinus: () -> Unit, onPlus: () -> Unit) {
+private fun CompactSetting(name: String, valueText: String, onMinus: () -> Unit, onPlus: () -> Unit) {
     Row(
-        modifier = Modifier.width(DELETE_AREA_WIDTH_DP.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Text(text = label, style = EditorTitle, color = Ink)
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            StepperButton(symbol = "−", onClick = onMinus)
-            Text(
-                text = valueText,
-                style = EditorSizeText,
-                color = Ink,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.widthIn(min = 52.dp),
-            )
-            StepperButton(symbol = "+", onClick = onPlus)
-        }
+        Text(text = name, style = EditorSettingName, color = Ink)
+        StepperButton(symbol = "−", onClick = onMinus)
+        StepperValue(valueText)
+        StepperButton(symbol = "+", onClick = onPlus)
     }
+}
+
+@Composable
+private fun StepperValue(text: String) {
+    Text(
+        text = text,
+        style = EditorSizeText,
+        color = Ink,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.widthIn(min = 34.dp),
+    )
 }
 
 // ---- special pick list ----
