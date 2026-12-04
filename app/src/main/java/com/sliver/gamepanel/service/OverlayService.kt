@@ -1194,6 +1194,7 @@ class OverlayService : Service() {
      * static "Sliver" string (toggle-revamp task 2) — nothing tracks a foreground package anymore.
      */
     private fun addShelfWindow() {
+        AppState.setShelfVisible(true)
         if (isShelfWindowPresent) return
 
         val dockSide = currentDockSide
@@ -1327,6 +1328,7 @@ class OverlayService : Service() {
 
     /** Removes the shelf window from the WindowManager and destroys its lifecycle owner. */
     private fun removeShelfWindow() {
+        AppState.setShelfVisible(false)
         shelfWindowRoot?.let { view ->
             runCatching { windowManager.removeViewImmediate(view) }
                 .onFailure { Log.w(TAG, "Failed to remove shelf window", it) }

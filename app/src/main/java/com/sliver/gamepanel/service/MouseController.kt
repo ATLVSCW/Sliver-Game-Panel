@@ -1,0 +1,399 @@
+package com.sliver.gamepanel.service
+
+import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.GestureDescription
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.PixelFormat
+import android.os.Handler
+import android.util.Log
+import android.view.Choreographer
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.View
+import android.view.WindowManager
+import com.sliver.gamepanel.data.model.MouseStick
+import com.sliver.gamepanel.data.model.Target
+import com.sliver.gamepanel.foreground.AppState
+import kotlin.math.hypot
+import kotlin.math.min
+
+/**
+ * The stick mouse (a [com.sliver.gamepanel.data.model.TargetAction.MOUSE] target).
+ *
+ * Android does not let an app move the real mouse pointer without root, so Sliver draws its own
+ * pointer (an arrow pointing to the top left) in a see-through overlay that never takes touches,
+ * and sends touches where it is, the same way mapped buttons tap now.
+ *
+ * 1. Move: the chosen stick moves the pointer, using [PointerMath] once per screen frame.
+ * 2. Left click: a quick press taps at the pointer. Holding it keeps a finger down, and moving the
+ *    pointer drags that finger (pull pages, move things); letting go lifts it. Like a real finger,
+ *    holding for a moment before moving picks an item up.
+ * 3. Right click: a long press at the pointer.
+ * 4. Back: Android's back action.
+ * 5. The pointer fades to about a third visible after [FADE_AFTER_MS] without movement, and comes
+ *    back fully on any movement or click. It starts where it was last used and never leaves the
+ *    screen. It is gone whenever the mouse is not active (see [setActive]).
+ *
+ * All calls happen on the main thread.
+ */
+class MouseController(
+    private val service: AccessibilityService,
+    private val mainHandler: Handler,
+    /** Called before Sliver sends its own touch, since that cancels any held tap pointers. */
+    private val onTakeOverTouch: () -> Unit,
+) {
+    private val windowManager = service.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+    private val density = service.resources.displayMetrics.density
+
+    private var target: Target? = null
+    private var pointerView: PointerView? = null
+    private val math = PointerMath()
+
+    private var stickX = 0f
+    private var stickY = 0f
+    private var lastFrameNanos = 0L
+    private var frameLoopRunning = false
+
+    /** Inputs held right now that belong to a mouse binding, for matching combos. */
+    private val downKeys = HashSet<Int>()
+    private var leftHeld = false
+    private var rightHeld = false
+    private var backHeld = false
+
+    // ---- left click finger ----
+    /** True while a left-click finger is down (or about to be). */
+    private var fingerDown = false
+    /** The last spot the finger was sent to, and the stroke to continue from. */
+    private var fingerX = 0f
+    private var fingerY = 0f
+    private var fingerStroke: GestureDescription.StrokeDescription? = null
+    private var fingerSegmentRunning = false
+
+    /**
+     * Turns the mouse on (pointer shown) for [newTarget], or off when it is null. Off also lifts any
+     * finger still down.
+     */
+    fun setActive(newTarget: Target?) {
+        target = newTarget
+        if (newTarget == null) {
+            removePointer()
+            releaseEverything()
+            return
+        }
+        addPointerIfNeeded()
+        pointerView?.setPointerHeight(pointerHeightPx(newTarget))
+        wake()
+    }
+
+    /** True if [keyCode] is one of the mouse's inputs (so it should be consumed, not passed on). */
+    fun ownsKey(keyCode: Int): Boolean {
+        val t = target ?: return false
+        return keyCode in t.mouseLeftClick || keyCode in t.mouseRightClick || keyCode in t.mouseBack
+    }
+
+    /** A press or release. Returns true if it belonged to the mouse and was used. */
+    fun onKey(keyCode: Int, action: Int): Boolean {
+        val t = target ?: return false
+        if (!ownsKey(keyCode)) return false
+        if (action == KeyEvent.ACTION_DOWN) {
+            downKeys.add(keyCode)
+            if (!leftHeld && t.mouseLeftClick.isNotEmpty() && downKeys.containsAll(t.mouseLeftClick)) {
+                leftHeld = true
+                leftDown()
+            }
+            if (!rightHeld && t.mouseRightClick.isNotEmpty() && downKeys.containsAll(t.mouseRightClick)) {
+                rightHeld = true
+                rightClick()
+            }
+            if (!backHeld && t.mouseBack.isNotEmpty() && downKeys.containsAll(t.mouseBack)) {
+                backHeld = true
+                service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
+            }
+        } else if (action == KeyEvent.ACTION_UP) {
+            downKeys.remove(keyCode)
+            if (leftHeld && keyCode in t.mouseLeftClick) {
+                leftHeld = false
+                leftUp()
+            }
+            if (rightHeld && keyCode in t.mouseRightClick) rightHeld = false
+            if (backHeld && keyCode in t.mouseBack) backHeld = false
+        }
+        return true
+    }
+
+    /** Controller movement: reads the mouse's stick and keeps the pointer moving while pushed. */
+    fun onMotion(event: MotionEvent) {
+        val t = target ?: return
+        val stick = t.mouseStick ?: return
+        if (event.action != MotionEvent.ACTION_MOVE) return
+        when (stick) {
+            MouseStick.LEFT -> {
+                stickX = event.getAxisValue(MotionEvent.AXIS_X)
+                stickY = event.getAxisValue(MotionEvent.AXIS_Y)
+            }
+            MouseStick.RIGHT -> {
+                val (xAxis, yAxis) = rightStickAxes(event.device)
+                stickX = if (xAxis >= 0) event.getAxisValue(xAxis) else 0f
+                stickY = if (yAxis >= 0) event.getAxisValue(yAxis) else 0f
+            }
+        }
+        if (PointerMath.pushAmount(hypot(stickX, stickY)) > 0f) startFrameLoop()
+    }
+
+    // ---- pointer movement ----
+
+    private fun startFrameLoop() {
+        if (frameLoopRunning) return
+        frameLoopRunning = true
+        lastFrameNanos = 0L
+        Choreographer.getInstance().postFrameCallback(frameCallback)
+    }
+
+    private val frameCallback = object : Choreographer.FrameCallback {
+        override fun doFrame(frameTimeNanos: Long) {
+            val t = target
+            val view = pointerView
+            if (t == null || view == null) {
+                frameLoopRunning = false
+                return
+            }
+            val dt = if (lastFrameNanos == 0L) 0f else (frameTimeNanos - lastFrameNanos) / 1_000_000_000f
+            lastFrameNanos = frameTimeNanos
+            val (w, h) = screenSize()
+            val step = math.step(stickX, stickY, dt, w, t.mouseSpeed)
+            if (step.dxPx == 0f && step.dyPx == 0f && dt > 0f) {
+                frameLoopRunning = false
+                math.reset()
+                return
+            }
+            lastX = (lastX + step.dxPx).coerceIn(0f, w - 1f)
+            lastY = (lastY + step.dyPx).coerceIn(0f, h - 1f)
+            view.moveTo(lastX, lastY)
+            wake()
+            Choreographer.getInstance().postFrameCallback(this)
+        }
+    }
+
+    // ---- fade ----
+
+    private val fadeRunnable = Runnable { pointerView?.animate()?.alpha(FADED_ALPHA)?.setDuration(400L)?.start() }
+
+    /** Shows the pointer fully and restarts the fade timer. */
+    private fun wake() {
+        val view = pointerView ?: return
+        view.animate().cancel()
+        view.alpha = 1f
+        mainHandler.removeCallbacks(fadeRunnable)
+        mainHandler.postDelayed(fadeRunnable, FADE_AFTER_MS)
+    }
+
+    // ---- clicks ----
+
+    /**
+     * Left click pressed: put a finger down at the pointer. While the button is held, short
+     * segments keep the finger down and follow the pointer, each one starting when the last ends.
+     */
+    private fun leftDown() {
+        wake()
+        flash()
+        onTakeOverTouch()
+        fingerDown = true
+        fingerX = lastX
+        fingerY = lastY
+        val down = GestureDescription.StrokeDescription(pathAt(fingerX, fingerY), 0L, FIRST_SEGMENT_MS, true)
+        fingerStroke = down
+        sendFingerSegment(down)
+    }
+
+    /** Left click let go: the next segment lifts the finger. */
+    private fun leftUp() {
+        fingerDown = false
+    }
+
+    private fun sendFingerSegment(stroke: GestureDescription.StrokeDescription) {
+        fingerSegmentRunning = true
+        val started = service.dispatchGesture(
+            GestureDescription.Builder().addStroke(stroke).build(),
+            object : AccessibilityService.GestureResultCallback() {
+                override fun onCompleted(gestureDescription: GestureDescription?) {
+                    fingerSegmentRunning = false
+                    if (!stroke.willContinue()) {
+                        fingerStroke = null
+                        return
+                    }
+                    nextFingerSegment()
+                }
+
+                override fun onCancelled(gestureDescription: GestureDescription?) {
+                    fingerSegmentRunning = false
+                    fingerStroke = null
+                }
+            },
+            mainHandler,
+        )
+        if (!started) {
+            Log.w(TAG, "Mouse finger dispatchGesture returned false")
+            fingerSegmentRunning = false
+            fingerStroke = null
+        }
+    }
+
+    /** Continues the finger from where it was to the pointer, lifting it if the button is up. */
+    private fun nextFingerSegment() {
+        val prev = fingerStroke ?: return
+        val toX = lastX
+        val toY = lastY
+        val path = Path().apply {
+            moveTo(fingerX, fingerY)
+            lineTo(toX, toY)
+        }
+        val keepDown = fingerDown
+        val next = prev.continueStroke(path, 0L, SEGMENT_MS, keepDown)
+        fingerX = toX
+        fingerY = toY
+        fingerStroke = next
+        sendFingerSegment(next)
+    }
+
+    /** Right click: a long press at the pointer. */
+    private fun rightClick() {
+        wake()
+        flash()
+        onTakeOverTouch()
+        val stroke = GestureDescription.StrokeDescription(pathAt(lastX, lastY), 0L, LONG_PRESS_MS)
+        service.dispatchGesture(GestureDescription.Builder().addStroke(stroke).build(), null, mainHandler)
+    }
+
+    private fun flash() {
+        val t = target ?: return
+        if (flashEnabled) AppState.emitTapFlash(lastX, lastY, pointerHeightPx(t) / 2f)
+    }
+
+    /** Set by the service from `Settings.confirmationFlashEnabled`. */
+    var flashEnabled: Boolean = false
+
+    private fun releaseEverything() {
+        downKeys.clear()
+        leftHeld = false
+        rightHeld = false
+        backHeld = false
+        fingerDown = false
+        stickX = 0f
+        stickY = 0f
+        math.reset()
+    }
+
+    // ---- overlay ----
+
+    private fun addPointerIfNeeded() {
+        if (pointerView != null) return
+        val (w, h) = screenSize()
+        if (lastX < 0f || lastY < 0f) {
+            lastX = w / 2f
+            lastY = h / 2f
+        }
+        lastX = lastX.coerceIn(0f, w - 1f)
+        lastY = lastY.coerceIn(0f, h - 1f)
+        val view = PointerView(service)
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT,
+        )
+        runCatching { windowManager.addView(view, params) }
+            .onSuccess {
+                pointerView = view
+                view.moveTo(lastX, lastY)
+            }
+            .onFailure { Log.w(TAG, "Could not add the mouse pointer", it) }
+    }
+
+    private fun removePointer() {
+        mainHandler.removeCallbacks(fadeRunnable)
+        val view = pointerView ?: return
+        pointerView = null
+        runCatching { windowManager.removeView(view) }
+    }
+
+    private fun screenSize(): Pair<Float, Float> {
+        val bounds = windowManager.currentWindowMetrics.bounds
+        return bounds.width().toFloat() to bounds.height().toFloat()
+    }
+
+    private fun pointerHeightPx(t: Target): Float {
+        val (w, h) = screenSize()
+        val placement = t.portrait ?: t.landscape
+        val fromSize = placement?.let { it.radius * min(w, h) } ?: 0f
+        return fromSize.takeIf { it > 0f } ?: (DEFAULT_POINTER_DP * density)
+    }
+
+    private fun pathAt(x: Float, y: Float) = Path().apply {
+        moveTo(x, y)
+        lineTo(x, y)
+    }
+
+    /** The pointer: an arrow with its tip at the pointer spot, pointing to the top left. */
+    private class PointerView(context: Context) : View(context) {
+        private var tipX = 0f
+        private var tipY = 0f
+        private var heightPx = 24f * context.resources.displayMetrics.density
+        private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; style = Paint.Style.FILL }
+        private val outline = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.BLACK
+            style = Paint.Style.STROKE
+            strokeJoin = Paint.Join.ROUND
+        }
+        private val arrow = Path()
+
+        fun moveTo(x: Float, y: Float) {
+            tipX = x
+            tipY = y
+            invalidate()
+        }
+
+        fun setPointerHeight(px: Float) {
+            heightPx = px
+            invalidate()
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            // Classic arrow shape on a 12 x 19 grid, tip at (0, 0).
+            val u = heightPx / 19f
+            outline.strokeWidth = (1.2f * u).coerceAtLeast(1.5f)
+            arrow.reset()
+            arrow.moveTo(tipX, tipY)
+            arrow.lineTo(tipX, tipY + 16f * u)
+            arrow.lineTo(tipX + 4f * u, tipY + 12.5f * u)
+            arrow.lineTo(tipX + 7f * u, tipY + 19f * u)
+            arrow.lineTo(tipX + 9.5f * u, tipY + 18f * u)
+            arrow.lineTo(tipX + 6.5f * u, tipY + 11.5f * u)
+            arrow.lineTo(tipX + 11.5f * u, tipY + 11.5f * u)
+            arrow.close()
+            canvas.drawPath(arrow, fill)
+            canvas.drawPath(arrow, outline)
+        }
+    }
+
+    companion object {
+        private const val TAG = "SliverMouse"
+        const val FADE_AFTER_MS = 5_000L
+        const val FADED_ALPHA = 0.33f
+        const val DEFAULT_POINTER_DP = 24f
+        const val LONG_PRESS_MS = 650L
+        private const val FIRST_SEGMENT_MS = 16L
+        private const val SEGMENT_MS = 24L
+
+        /** Where the pointer was last, kept for the life of the app so it starts there next time. */
+        private var lastX = -1f
+        private var lastY = -1f
+    }
+}

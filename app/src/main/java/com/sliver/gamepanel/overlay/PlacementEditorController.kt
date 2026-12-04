@@ -8,7 +8,10 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.setValue
 import com.sliver.gamepanel.data.model.Placement
 import com.sliver.gamepanel.data.model.Profile
+import com.sliver.gamepanel.data.model.MouseSettings
+import com.sliver.gamepanel.data.model.MouseStick
 import com.sliver.gamepanel.data.model.ScrollSettings
+import com.sliver.gamepanel.service.StickKeys
 import com.sliver.gamepanel.data.model.TargetAction
 import com.sliver.gamepanel.data.model.Target
 import java.util.UUID
@@ -37,7 +40,13 @@ class EditorCircle(
     val action: TargetAction = TargetAction.TAP,
     scrollDistancePercent: Int = ScrollSettings.DEFAULT_DISTANCE_PERCENT,
     scrollSpeed: Int = ScrollSettings.DEFAULT_SPEED,
+    val mouseStick: MouseStick? = null,
+    val mouseLeftClick: Set<Int> = emptySet(),
+    val mouseRightClick: Set<Int> = emptySet(),
+    val mouseBack: Set<Int> = emptySet(),
+    mouseSpeed: Int = MouseSettings.DEFAULT_SPEED,
 ) {
+    var mouseSpeed by mutableStateOf(mouseSpeed)
     var scrollDistancePercent by mutableStateOf(scrollDistancePercent)
     var scrollSpeed by mutableStateOf(scrollSpeed)
     var centerXPx by mutableStateOf(centerXPx)
@@ -112,6 +121,86 @@ class PlacementEditorController(
      * [TargetAction.TAP] after each capture ends, so "+ Add" is back to normal.
      */
     private var pendingAction: TargetAction = TargetAction.TAP
+
+    // ---- mouse setup menu ----
+
+    /** The four rows of the mouse setup menu. */
+    enum class MouseRow { MOVE, LEFT_CLICK, RIGHT_CLICK, BACK }
+
+    /** True while the mouse setup menu is open. */
+    var isMouseMenuOpen: Boolean by mutableStateOf(false)
+        private set
+
+    /** The row waiting for its input, or null. */
+    var mouseWaitingRow: MouseRow? by mutableStateOf(null)
+        private set
+
+    var draftMouseStick: MouseStick? by mutableStateOf(null)
+        private set
+    var draftLeftClick: Set<Int> by mutableStateOf(emptySet())
+        private set
+    var draftRightClick: Set<Int> by mutableStateOf(emptySet())
+        private set
+    var draftBack: Set<Int> by mutableStateOf(emptySet())
+        private set
+
+    /** "Mouse" picked from the Special list: open the setup menu with every row empty. */
+    fun openMouseMenu() {
+        isSpecialPickerOpen = false
+        if (isCapturing) cancelCapture()
+        draftMouseStick = null
+        draftLeftClick = emptySet()
+        draftRightClick = emptySet()
+        draftBack = emptySet()
+        mouseWaitingRow = null
+        isMouseMenuOpen = true
+    }
+
+    /** A row was tapped: wait for its input (a stick for Move, any input for the others). */
+    fun tapMouseRow(row: MouseRow) {
+        capturePending.clear()
+        captureDown.clear()
+        mouseWaitingRow = row
+        isCapturing = true
+    }
+
+    /** Cancel: close the menu, nothing added. */
+    fun cancelMouseMenu() {
+        cancelCapture()
+        mouseWaitingRow = null
+        isMouseMenuOpen = false
+    }
+
+    /** Done: place the mouse circle with whatever rows were set, and close the menu. */
+    fun finishMouseMenu() {
+        cancelCapture()
+        mouseWaitingRow = null
+        isMouseMenuOpen = false
+        addCircle(
+            keycodes = emptySet(),
+            action = TargetAction.MOUSE,
+            mouseStick = draftMouseStick,
+            mouseLeftClick = draftLeftClick,
+            mouseRightClick = draftRightClick,
+            mouseBack = draftBack,
+        )
+    }
+
+    /** True while the mouse menu is waiting for a row's input (the menu shows it; no prompt bubble). */
+    val isCapturingForMouseRow: Boolean get() = isCapturing && mouseWaitingRow != null
+
+    private fun finishMouseRow(keycodes: Set<Int>) {
+        when (mouseWaitingRow) {
+            MouseRow.LEFT_CLICK -> draftLeftClick = keycodes
+            MouseRow.RIGHT_CLICK -> draftRightClick = keycodes
+            MouseRow.BACK -> draftBack = keycodes
+            MouseRow.MOVE, null -> Unit
+        }
+        capturePending.clear()
+        captureDown.clear()
+        isCapturing = false
+        mouseWaitingRow = null
+    }
 
     /** Live toolbar top-left position in px, finger-draggable by its handle. */
     var toolbarXPx: Float by mutableStateOf(0f)
@@ -195,6 +284,10 @@ class PlacementEditorController(
 
     /** A special button was picked from the list: wait for the button to assign to it. */
     fun startSpecialCapture(action: TargetAction) {
+        if (action == TargetAction.MOUSE) {
+            openMouseMenu()
+            return
+        }
         isSpecialPickerOpen = false
         pendingAction = action
         capturePending.clear()
@@ -208,6 +301,7 @@ class PlacementEditorController(
         captureDown.clear()
         isCapturing = false
         pendingAction = TargetAction.TAP
+        mouseWaitingRow = null
     }
 
     /**
@@ -228,6 +322,8 @@ class PlacementEditorController(
         if ((event.flags and KeyEvent.FLAG_FALLBACK) != 0) return true
         val keyCode = event.keyCode
         if (!isBindableKey(keyCode)) return false
+        // Move takes only a stick: swallow button presses while it waits.
+        if (mouseWaitingRow == MouseRow.MOVE) return true
         when (event.action) {
             KeyEvent.ACTION_DOWN -> {
                 capturePending.add(keyCode)
@@ -250,6 +346,21 @@ class PlacementEditorController(
      */
     fun onStickChange(code: Int, pressed: Boolean) {
         if (!isCapturing) return
+        // Move row: the first stick pushed is the mouse's stick (D-pad directions do not count).
+        if (mouseWaitingRow == MouseRow.MOVE) {
+            if (!pressed) return
+            val stick = when (code) {
+                StickKeys.LEFT_STICK_UP, StickKeys.LEFT_STICK_DOWN,
+                StickKeys.LEFT_STICK_LEFT, StickKeys.LEFT_STICK_RIGHT -> MouseStick.LEFT
+                StickKeys.RIGHT_STICK_UP, StickKeys.RIGHT_STICK_DOWN,
+                StickKeys.RIGHT_STICK_LEFT, StickKeys.RIGHT_STICK_RIGHT -> MouseStick.RIGHT
+                else -> null
+            } ?: return
+            draftMouseStick = stick
+            isCapturing = false
+            mouseWaitingRow = null
+            return
+        }
         if (pressed) {
             capturePending.add(code)
             captureDown.add(code)
@@ -262,6 +373,10 @@ class PlacementEditorController(
     }
 
     private fun finalizeCapture(keycodes: Set<Int>) {
+        if (mouseWaitingRow != null) {
+            finishMouseRow(keycodes)
+            return
+        }
         capturePending.clear()
         captureDown.clear()
         isCapturing = false
@@ -270,7 +385,14 @@ class PlacementEditorController(
         addCircle(keycodes, action)
     }
 
-    private fun addCircle(keycodes: Set<Int>, action: TargetAction) {
+    private fun addCircle(
+        keycodes: Set<Int>,
+        action: TargetAction,
+        mouseStick: MouseStick? = null,
+        mouseLeftClick: Set<Int> = emptySet(),
+        mouseRightClick: Set<Int> = emptySet(),
+        mouseBack: Set<Int> = emptySet(),
+    ) {
         val circle = EditorCircle(
             id = UUID.randomUUID().toString(),
             centerXPx = screenWidthPx / 2f,
@@ -280,6 +402,10 @@ class PlacementEditorController(
             label = null,
             otherOrientationPlacement = null,
             action = action,
+            mouseStick = mouseStick,
+            mouseLeftClick = mouseLeftClick,
+            mouseRightClick = mouseRightClick,
+            mouseBack = mouseBack,
         )
         circles.add(circle)
         selectedId = circle.id
@@ -313,6 +439,12 @@ class PlacementEditorController(
     fun stepSelectedScrollDistance(grow: Boolean) {
         val c = selected?.takeIf { it.action.isScroll } ?: return
         c.scrollDistancePercent = ScrollSettings.nextDistance(c.scrollDistancePercent, if (grow) 1 else -1)
+    }
+
+    /** Mouse target: Speed stepper (1 to 10). */
+    fun stepSelectedMouseSpeed(faster: Boolean) {
+        val c = selected?.takeIf { it.action == TargetAction.MOUSE } ?: return
+        c.mouseSpeed = MouseSettings.nextSpeed(c.mouseSpeed, if (faster) 1 else -1)
     }
 
     /** Scroll targets: Speed stepper. */
@@ -364,6 +496,11 @@ class PlacementEditorController(
             action = c.action,
             scrollDistancePercent = c.scrollDistancePercent,
             scrollSpeed = c.scrollSpeed,
+            mouseStick = c.mouseStick,
+            mouseLeftClick = c.mouseLeftClick,
+            mouseRightClick = c.mouseRightClick,
+            mouseBack = c.mouseBack,
+            mouseSpeed = c.mouseSpeed,
         )
     }
 
@@ -387,6 +524,11 @@ class PlacementEditorController(
             action = action,
             scrollDistancePercent = scrollDistancePercent,
             scrollSpeed = scrollSpeed,
+            mouseStick = mouseStick,
+            mouseLeftClick = mouseLeftClick,
+            mouseRightClick = mouseRightClick,
+            mouseBack = mouseBack,
+            mouseSpeed = mouseSpeed,
         )
     }
 

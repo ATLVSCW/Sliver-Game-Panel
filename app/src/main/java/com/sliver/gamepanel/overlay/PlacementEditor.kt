@@ -193,8 +193,12 @@ fun PlacementEditor(
             )
         }
 
-        if (controller.isCapturing) {
+        if (controller.isCapturing && !controller.isMouseMenuOpen) {
             PromptBubble(onCancel = { controller.cancelCapture() })
+        }
+
+        if (controller.isMouseMenuOpen) {
+            MouseMenu(controller)
         }
 
         if (controller.isSpecialPickerOpen) {
@@ -236,9 +240,14 @@ private fun PlacedCircle(
             .offsetPx(topLeftX, topLeftY)
             .size(diameterDp)
             .background(
-                brush = Brush.radialGradient(
-                    colors = listOf(SpectralSoft.copy(alpha = 0.75f), VioletRich.copy(alpha = 0.75f)),
-                ),
+                brush = if (circle.action == TargetAction.MOUSE) {
+                    // The mouse circle is mint so it stands out from the violet circles.
+                    Brush.radialGradient(colors = listOf(MouseMint, MouseMint))
+                } else {
+                    Brush.radialGradient(
+                        colors = listOf(SpectralSoft.copy(alpha = 0.75f), VioletRich.copy(alpha = 0.75f)),
+                    )
+                },
                 shape = CircleShape,
             )
             .border(
@@ -279,7 +288,10 @@ private fun PlacedCircle(
             },
         contentAlignment = Alignment.Center,
     ) {
-        if (circle.action.isScroll && circle.label.isBlank()) {
+        if (circle.action == TargetAction.MOUSE && circle.label.isBlank()) {
+            // Mouse circle: a black pointer arrow (white is too hard to see on mint).
+            MousePointerIcon(fill = Color.Black, modifier = Modifier.size(diameterDp * 0.55f))
+        } else if (circle.action.isScroll && circle.label.isBlank()) {
             // Special scroll button: a drawn arrow instead of the key name.
             ScrollArrowIcon(
                 up = circle.action == TargetAction.SCROLL_UP,
@@ -295,6 +307,28 @@ private fun PlacedCircle(
                 textAlign = TextAlign.Center,
             )
         }
+    }
+}
+
+/** Mint for the mouse circle. */
+private val MouseMint = Color(0xFF30FFC4)
+
+/** A mouse pointer arrow pointing to the top left, drawn in code. */
+@Composable
+private fun MousePointerIcon(fill: Color, modifier: Modifier = Modifier, outline: Color? = null) {
+    Canvas(modifier = modifier) {
+        val u = size.minDimension / 19f
+        val left = (size.width - 12f * u) / 2f
+        val top = (size.height - 19f * u) / 2f
+        fun p(x: Float, y: Float) = Offset(left + x * u, top + y * u)
+        val arrow = Path().apply {
+            val pts = listOf(p(0f, 0f), p(0f, 16f), p(4f, 12.5f), p(7f, 19f), p(9.5f, 18f), p(6.5f, 11.5f), p(11.5f, 11.5f))
+            moveTo(pts[0].x, pts[0].y)
+            pts.drop(1).forEach { lineTo(it.x, it.y) }
+            close()
+        }
+        drawPath(arrow, fill)
+        if (outline != null) drawPath(arrow, outline, style = Stroke(width = 1.2f * u, join = StrokeJoin.Round))
     }
 }
 
@@ -398,7 +432,7 @@ private fun DeleteLabelBox(
                     )
                 }
             }
-            if (sel != null && (showStepper || sel.action.isScroll)) {
+            if (sel != null && (showStepper || sel.action.isScroll || sel.action == TargetAction.MOUSE)) {
                 Row(
                     modifier = Modifier.width(BOX_CONTENT_WIDTH_DP.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -420,6 +454,28 @@ private fun DeleteLabelBox(
                                 StepperValue("$radiusDp")
                                 StepperButton(symbol = "+", onClick = { controller.stepSelected(true) })
                             }
+                        }
+                    }
+                    // Mouse only: pointer Speed (1 to 10). Size above sets the pointer's size.
+                    if (sel.action == TargetAction.MOUSE) {
+                        if (showStepper) {
+                            Box(
+                                modifier = Modifier
+                                    .width(1.dp)
+                                    .height(64.dp)
+                                    .background(Seam),
+                            )
+                        }
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            horizontalAlignment = Alignment.End,
+                        ) {
+                            CompactSetting(
+                                name = "Speed",
+                                valueText = "${sel.mouseSpeed}",
+                                onMinus = { controller.stepSelectedMouseSpeed(false) },
+                                onPlus = { controller.stepSelectedMouseSpeed(true) },
+                            )
                         }
                     }
                     // Scroll buttons only: Distance and Speed, each right beside its buttons.
@@ -554,6 +610,116 @@ private fun StepperValue(text: String) {
     )
 }
 
+// ---- mouse setup menu ----
+
+/**
+ * Mouse setup menu (approved mock): tap a row, then push a stick (Move) or press any input (the
+ * others). Done places the mouse circle; rows left empty are not used.
+ */
+@Composable
+private fun MouseMenu(controller: PlacementEditorController) {
+    val waiting = controller.mouseWaitingRow
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Column(
+            modifier = Modifier
+                .width(320.dp)
+                .frostedPill()
+                .border(1.dp, Spectral.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
+                .padding(horizontal = 18.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MousePointerIcon(fill = InkSoft, modifier = Modifier.size(20.dp))
+                Text(text = "Mouse", style = EditorTitle, color = Ink)
+            }
+            val stickText = when (controller.draftMouseStick) {
+                com.sliver.gamepanel.data.model.MouseStick.LEFT -> "Left stick"
+                com.sliver.gamepanel.data.model.MouseStick.RIGHT -> "Right stick"
+                null -> null
+            }
+            MouseMenuRow("Move", stickText, waiting == PlacementEditorController.MouseRow.MOVE, "Push a stick…") {
+                controller.tapMouseRow(PlacementEditorController.MouseRow.MOVE)
+            }
+            MouseMenuRow("Left click", controller.draftLeftClick.glyphOrNull(), waiting == PlacementEditorController.MouseRow.LEFT_CLICK) {
+                controller.tapMouseRow(PlacementEditorController.MouseRow.LEFT_CLICK)
+            }
+            MouseMenuRow("Right click", controller.draftRightClick.glyphOrNull(), waiting == PlacementEditorController.MouseRow.RIGHT_CLICK) {
+                controller.tapMouseRow(PlacementEditorController.MouseRow.RIGHT_CLICK)
+            }
+            MouseMenuRow("Back", controller.draftBack.glyphOrNull(), waiting == PlacementEditorController.MouseRow.BACK) {
+                controller.tapMouseRow(PlacementEditorController.MouseRow.BACK)
+            }
+            Row(
+                modifier = Modifier.padding(top = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .background(EditorButtonFill, RoundedCornerShape(10.dp))
+                        .border(1.dp, DrawerDivider, RoundedCornerShape(10.dp))
+                        .tapGesture { controller.cancelMouseMenu() },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(text = "Cancel", style = EditorBody, color = VioletRich)
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .background(Spectral, RoundedCornerShape(10.dp))
+                        .tapGesture { controller.finishMouseMenu() },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(text = "Done", style = EditorTitle, color = Color.White)
+                }
+            }
+        }
+    }
+}
+
+private fun Set<Int>.glyphOrNull(): String? = if (isEmpty()) null else circleGlyph("", this)
+
+@Composable
+private fun MouseMenuRow(
+    name: String,
+    valueText: String?,
+    waiting: Boolean,
+    waitingText: String = "Press a button…",
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(48.dp)
+            .border(
+                if (waiting) 2.dp else 1.dp,
+                if (waiting) Spectral else DrawerDivider,
+                RoundedCornerShape(10.dp),
+            )
+            .tapGesture(onClick)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(text = name, style = EditorBody, color = Ink)
+        when {
+            waiting -> Text(text = waitingText, style = EditorCaption, color = Spectral)
+            valueText != null -> Text(
+                text = valueText,
+                style = EditorCaption,
+                color = VioletRich,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier
+                    .background(Spectral.copy(alpha = 0.1f), RoundedCornerShape(6.dp))
+                    .padding(horizontal = 7.dp, vertical = 3.dp),
+            )
+            else -> Text(text = "Tap to set", style = EditorCaption, color = InkFaint)
+        }
+    }
+}
+
 // ---- special pick list ----
 
 /** The "+ Special" pick list: pick a special button, then press the button to assign to it. */
@@ -571,6 +737,19 @@ private fun SpecialPicker(onPick: (TargetAction) -> Unit, onCancel: () -> Unit) 
             Text(text = "Special buttons", style = EditorTitle, color = Ink)
             SpecialPickRow(text = "Scroll screen up", up = true, onClick = { onPick(TargetAction.SCROLL_UP) })
             SpecialPickRow(text = "Scroll screen down", up = false, onClick = { onPick(TargetAction.SCROLL_DOWN) })
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
+                    .border(1.dp, DrawerDivider, RoundedCornerShape(10.dp))
+                    .tapGesture { onPick(TargetAction.MOUSE) }
+                    .padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                MousePointerIcon(fill = InkSoft, modifier = Modifier.size(22.dp))
+                Text(text = "Mouse", style = EditorBody, color = Ink)
+            }
             Text(text = "Pick one, then press the button for it.", style = EditorCaption, color = InkFaint)
             Box(
                 modifier = Modifier

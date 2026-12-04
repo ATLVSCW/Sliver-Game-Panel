@@ -17,6 +17,7 @@ import android.view.MotionEvent
 import android.view.accessibility.AccessibilityEvent
 import com.sliver.gamepanel.data.SettingsRepository
 import com.sliver.gamepanel.data.model.Target
+import com.sliver.gamepanel.data.model.TargetAction
 import com.sliver.gamepanel.foreground.AppState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -169,6 +170,35 @@ class SliverAccessibilityService : AccessibilityService() {
         scope.launch {
             AppState.isShelfTextInputOpen.collect { mainHandler.post { refreshStickListening() } }
         }
+        scope.launch {
+            AppState.isShelfVisible.collect { mainHandler.post { refreshStickListening() } }
+        }
+    }
+
+    // ---- stick mouse ----
+
+    /** The stick mouse (see [MouseController]). Main thread only. */
+    private val mouse by lazy {
+        MouseController(this, mainHandler) {
+            // Sliver's own touch replaces whatever was being sent, so held tap pointers are gone.
+            if (heldPointers.isNotEmpty()) forgetAllPointers()
+        }
+    }
+
+    /** The active profile's mouse target, if any. */
+    private fun mouseTarget(): Target? = activeProfileTargetsCache.firstOrNull { it.action == TargetAction.MOUSE }
+
+    /**
+     * Shows or hides the stick mouse. It is on only while mapping is on, the active profile has a
+     * mouse, and the button-placing screen, the drawer, and the drawer's text boxes are all closed.
+     */
+    private fun refreshMouse() {
+        val allowed = mappingEnabledCache &&
+            !AppState.isPlacementEditorOpen.value &&
+            !AppState.isShelfTextInputOpen.value &&
+            !AppState.isShelfVisible.value
+        mouse.flashEnabled = confirmationFlashEnabledCache
+        mouse.setActive(if (allowed) mouseTarget() else null)
     }
 
     // ---- stick and D-pad movement (Android 14 and up) ----
@@ -191,10 +221,16 @@ class SliverAccessibilityService : AccessibilityService() {
      *    movement itself to assign directions).
      */
     private fun refreshStickListening() {
+        refreshMouse()
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return
         val editorOpen = AppState.isPlacementEditorOpen.value || AppState.isShelfTextInputOpen.value
+        val mouseT = mouseTarget()
+        val mouseNeedsMovement = mouseT != null && (
+            mouseT.mouseStick != null ||
+                StickKeys.needsMovement(mouseT.mouseLeftClick + mouseT.mouseRightClick + mouseT.mouseBack)
+            )
         val want = mappingEnabledCache && !editorOpen &&
-            StickKeys.needsMovement(activeProfileTargetsCache.flatMap { it.keycodes })
+            (StickKeys.needsMovement(activeProfileTargetsCache.flatMap { it.keycodes }) || mouseNeedsMovement)
         if (want == listeningToSticks) return
         val info = serviceInfo ?: return
         info.motionEventSources = if (want) InputDevice.SOURCE_JOYSTICK else 0
@@ -210,6 +246,7 @@ class SliverAccessibilityService : AccessibilityService() {
 
     /** Controller movement, while [listeningToSticks]: each direction works like a button. */
     override fun onMotionEvent(event: MotionEvent) {
+        mouse.onMotion(event)
         for (change in stickTracker.update(event)) {
             handleInput(change.code, if (change.pressed) KeyEvent.ACTION_DOWN else KeyEvent.ACTION_UP)
         }
@@ -235,6 +272,8 @@ class SliverAccessibilityService : AccessibilityService() {
 
     /** One press or release, from a key event or a stick direction. Returns true to consume it. */
     private fun handleInput(keyCode: Int, action: Int): Boolean {
+        // The stick mouse's own inputs (click, right click, back) go to it first.
+        if (mouse.onKey(keyCode, action)) return true
         val decision = keyCaptureResolver.onKeyEvent(
             keyCode = keyCode,
             action = action,
@@ -610,6 +649,7 @@ class SliverAccessibilityService : AccessibilityService() {
         forgetAllPointers()
         heldScrollTargets.clear()
         endScroll()
+        mouse.setActive(null)
     }
 
     private companion object {

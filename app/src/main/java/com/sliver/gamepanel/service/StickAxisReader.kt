@@ -28,7 +28,7 @@ fun StickDirectionTracker.update(event: MotionEvent): List<StickDirectionTracker
     )
 }
 
-private fun rightStickAxes(device: InputDevice?): Pair<Int, Int> {
+internal fun rightStickAxes(device: InputDevice?): Pair<Int, Int> {
     if (device == null) return MotionEvent.AXIS_Z to MotionEvent.AXIS_RZ
     fun isStick(axis: Int): Boolean {
         val range = device.getMotionRange(axis, InputDevice.SOURCE_JOYSTICK) ?: return false
