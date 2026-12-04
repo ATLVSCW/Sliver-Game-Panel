@@ -20,4 +20,21 @@ Problems found in testing go to the top. Finished items move to `done.md`.
 15. Problem found in testing: on a Galaxy Tab S10, the drawer shows up slightly smaller than on the Galaxy Tab S9+. The drawer width is a fixed 280dp (`SHELF_PANEL_WIDTH_DP`), so its real size changes with each screen's density and the Screen zoom setting. Re-check after Build 3's bigger text and buttons. Add a drawer size setting (plus and minus, like Idle opacity) only if it is still needed.
 16. Test keyboard key mapping in Build 1: bind a keyboard key and a controller-plus-key combo, check both tap, check unbound keys still type, and check the profile name box still types a mapped key.
 17. Idea for later, not planned yet: use a controller stick as a mouse pointer. (Stick scrolling is done; see the special scroll buttons.) Notes agreed so far:
+    1. Android does not let an app move the real mouse pointer without root (only real hardware like a Bluetooth mouse feeds Android's own pointer). So Sliver draws its own pointer on screen and sends touches where it is, the same way it taps now.
+    2. Add it as another Special button. Its circle is only a placeholder; where it sits on screen does not matter.
+    3. It reads the stick through the same movement reading the scroll buttons use (Android 14 and up), so the same blocking applies: while that profile is on, the sticks and D-pad only do what Sliver maps them to. Meant for reading and browsing, not games.
+    4. Example setup: one stick moves the pointer, the other stick scrolls, plus buttons for click, right click, and back. The same stick can't be both.
+    5. Click: tap where the pointer is. Holding click puts a finger down, moving the stick drags it, and letting go lifts it (pull pages, drag things). Like a finger, holding click for a moment before moving picks up an item, such as an app icon on the home screen.
+    6. Right click: a long press where the pointer is (touch screens have no true right click).
+    7. Back: the same as Android's back button.
+    8. A click while a scroll is moving stops that scroll, since Android runs one touch action at a time.
+    9. Expect a lot of fine-tuning: pointer speed, and how it speeds up as the stick is pushed further.
+    10. First version of the pointer math to try (from how games and controller tools do it; change or drop it if it feels wrong):
+        1. Dead zone measured as a circle (radial), not per axis, so diagonals feel even. Inner 0.12, outer 0.93 (close to Unity's default stick dead zone of 0.125 and 0.925). Rescale what is left to 0..1 so movement starts smoothly at the dead zone's edge instead of jumping.
+        2. Response curve: speed = max speed x push^2.2 (a "relaxed" curve), so a light push is slow and precise and a full push is fast.
+        3. Max speed about 1 screen width per second at full push, set by a Speed stepper (1 to 10).
+        4. Edge ramp: if the stick stays fully pushed for 0.25 s, speed grows up to 2x over the next 0.5 s, so the pointer can cross the screen quickly without making small moves jumpy. Drops back as soon as the push eases.
+        5. Move by speed x time since the last frame (update on every screen frame), so it feels the same at 60 or 120 Hz.
+        6. Carry leftover fractions of a pixel into the next frame so slow movement stays smooth.
+        7. Keep the math in a pure class with unit tests, like `ScrollGestureMath`.
 18. Maintainer: add screenshots for the front page.
