@@ -65,6 +65,12 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.sp
 import com.sliver.gamepanel.ui.theme.SansBody
 import com.sliver.gamepanel.ui.theme.DrawerDivider
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import com.sliver.gamepanel.ui.theme.InkSoft
 import kotlin.math.roundToInt
 
 /** One-shot fade of the whole editor when it appears/leaves; disabled under reduced motion. */
@@ -76,6 +82,8 @@ private val EditorTitle = SansBody.copy(fontSize = 15.sp, lineHeight = 20.sp, fo
 private val EditorBody = SansBody.copy(fontSize = 15.sp, lineHeight = 20.sp)
 private val EditorCaption = SansSmall.copy(fontSize = 12.sp, lineHeight = 16.sp)
 private val EditorFieldText = SansSmall.copy(fontSize = 15.sp, lineHeight = 20.sp)
+private val EditorSizeText = SansBody.copy(fontSize = 18.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold)
+private val EditorStepperSymbol = SansBody.copy(fontSize = 26.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold)
 private val CircleGlyphText = MonoLabel.copy(fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold)
 
 /** Fill for plain buttons in the editor (for example the prompt's Cancel). */
@@ -332,10 +340,15 @@ private fun DeleteLabelBox(
                         val radiusDp = with(density) { sel.radiusPx.toDp().value }.roundToInt()
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             StepperButton(symbol = "−", onClick = { controller.stepSelected(false) })
-                            Text(text = "r $radiusDp", style = MonoLabel, color = Ink, fontWeight = FontWeight.Bold)
+                            Text(
+                                text = "Size $radiusDp",
+                                style = EditorSizeText,
+                                color = Ink,
+                                modifier = Modifier.padding(horizontal = 6.dp),
+                            )
                             StepperButton(symbol = "+", onClick = { controller.stepSelected(true) })
                         }
                     }
@@ -364,7 +377,7 @@ private fun DeleteLabelBox(
 private fun DragHandle(onDrag: (Float, Float) -> Unit) {
     Box(
         modifier = Modifier
-            .size(width = 36.dp, height = 48.dp)
+            .size(width = 48.dp, height = 56.dp)
             .pointerInput(Unit) {
                 detectDragGestures { change, drag ->
                     change.consume()
@@ -373,7 +386,43 @@ private fun DragHandle(onDrag: (Float, Float) -> Unit) {
             },
         contentAlignment = Alignment.Center,
     ) {
-        Text(text = "⋮⋮", style = EditorBody, color = InkFaint)
+        Box(
+            modifier = Modifier
+                .size(44.dp)
+                .background(InkSoft.copy(alpha = 0.08f), RoundedCornerShape(12.dp))
+                .border(1.dp, InkSoft.copy(alpha = 0.18f), RoundedCornerShape(12.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            MoveArrowIcon(color = InkSoft, modifier = Modifier.size(30.dp))
+        }
+    }
+}
+
+/**
+ * Four-way "move" arrow, drawn on a 24 x 24 grid and scaled to [modifier]'s size: a plus with an
+ * arrowhead at each end. Drawn in code (not a font glyph) so it looks the same on every device.
+ */
+@Composable
+private fun MoveArrowIcon(color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val u = size.minDimension / 24f
+        val stroke = Stroke(width = 2.4f * u, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        fun p(x: Float, y: Float) = Offset(x * u, y * u)
+        drawLine(color, p(12f, 3f), p(12f, 21f), strokeWidth = stroke.width, cap = StrokeCap.Round)
+        drawLine(color, p(3f, 12f), p(21f, 12f), strokeWidth = stroke.width, cap = StrokeCap.Round)
+        listOf(
+            listOf(p(9f, 6f), p(12f, 3f), p(15f, 6f)),
+            listOf(p(9f, 18f), p(12f, 21f), p(15f, 18f)),
+            listOf(p(6f, 9f), p(3f, 12f), p(6f, 15f)),
+            listOf(p(18f, 9f), p(21f, 12f), p(18f, 15f)),
+        ).forEach { (a, b, c) ->
+            val head = Path().apply {
+                moveTo(a.x, a.y)
+                lineTo(b.x, b.y)
+                lineTo(c.x, c.y)
+            }
+            drawPath(head, color, style = stroke)
+        }
     }
 }
 
@@ -381,13 +430,13 @@ private fun DragHandle(onDrag: (Float, Float) -> Unit) {
 private fun StepperButton(symbol: String, onClick: () -> Unit) {
     Box(
         modifier = Modifier
-            .size(24.dp)
+            .size(48.dp)
             .background(Spectral.copy(alpha = 0.1f), CircleShape)
-            .border(1.dp, Spectral.copy(alpha = 0.4f), CircleShape)
+            .border(1.5.dp, Spectral.copy(alpha = 0.45f), CircleShape)
             .tapGesture(onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text = symbol, style = MonoLabel, color = Spectral, fontWeight = FontWeight.Bold)
+        Text(text = symbol, style = EditorStepperSymbol, color = Spectral)
     }
 }
 
