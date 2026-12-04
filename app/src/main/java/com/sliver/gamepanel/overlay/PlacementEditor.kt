@@ -59,10 +59,27 @@ import com.sliver.gamepanel.ui.theme.SilverHi
 import com.sliver.gamepanel.ui.theme.Spectral
 import com.sliver.gamepanel.ui.theme.SpectralSoft
 import com.sliver.gamepanel.ui.theme.VioletRich
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.unit.sp
+import com.sliver.gamepanel.ui.theme.SansBody
+import com.sliver.gamepanel.ui.theme.DrawerDivider
 import kotlin.math.roundToInt
 
 /** One-shot fade of the whole editor when it appears/leaves; disabled under reduced motion. */
 private const val EDITOR_FADE_MILLIS = 180
+
+// Editor text sizes, larger than the drawer's compact styles so labels and buttons are easy to
+// read and tap on a tablet held at arm's length.
+private val EditorTitle = SansBody.copy(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold)
+private val EditorBody = SansBody.copy(fontSize = 15.sp, lineHeight = 20.sp)
+private val EditorCaption = SansSmall.copy(fontSize = 12.sp, lineHeight = 16.sp)
+private val EditorFieldText = SansSmall.copy(fontSize = 15.sp, lineHeight = 20.sp)
+private val CircleGlyphText = MonoLabel.copy(fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold)
+
+/** Fill for plain buttons in the editor (for example the prompt's Cancel). */
+private val EditorButtonFill = Color(0xFFD6D8E2)
 
 /**
  * The placement editor (task P3, AC10 — the placement/editing half; capture during play is P4/P5).
@@ -98,20 +115,14 @@ fun PlacementEditor(
     radiusResizable: Boolean,
     onDone: () -> Unit,
 ) {
-    val density = LocalDensity.current
     val fade = remember { Animatable(0f) }
     LaunchedEffect(reduceMotion) {
         if (reduceMotion) fade.snapTo(1f) else fade.animateTo(1f, tween(EDITOR_FADE_MILLIS))
     }
 
-    // Delete-zone rect in screen px, top-center. Kept in one place so the visual and the hit-test
-    // (PlacementEditorController.deleteIfInZone / PlacementEditorMath.isInDeleteZone) agree exactly.
-    val zoneWidthPx = with(density) { DELETE_ZONE_WIDTH_DP.dp.toPx() }
-    val zoneHeightPx = with(density) { DELETE_ZONE_HEIGHT_DP.dp.toPx() }
-    val zoneTopPx = with(density) { DELETE_ZONE_TOP_DP.dp.toPx() }
-    val zoneLeftPx = (controller.screenWidthPx - zoneWidthPx) / 2f
-    val zoneRightPx = zoneLeftPx + zoneWidthPx
-    val zoneBottomPx = zoneTopPx + zoneHeightPx
+    // The delete area's live bounds in window px, reported by the movable delete/label box each
+    // time it is laid out (it moves when dragged). Circles are hit-tested against it on release.
+    var deleteAreaBounds by remember { mutableStateOf<Rect?>(null) }
 
     Box(
         modifier = Modifier
@@ -133,15 +144,16 @@ fun PlacementEditor(
                 },
         )
 
-        DeleteZone(
-            offsetXPx = zoneLeftPx,
-            offsetYPx = zoneTopPx,
-            widthDp = DELETE_ZONE_WIDTH_DP,
-            heightDp = DELETE_ZONE_HEIGHT_DP,
+        // Movable box: the delete area plus the selected circle's label field (and the dormant radius
+        // stepper). Drawn under the circles so a circle dragged onto it stays visible.
+        DeleteLabelBox(
+            controller = controller,
+            showStepper = radiusResizable,
+            onDeleteAreaBounds = { deleteAreaBounds = it },
         )
 
         // Circles. Each reads its own snapshot-state geometry, so moving/resizing one recomposes
-        // only it. Selection ring + glyph label render here; the stepper/label panel is separate.
+        // only it. Selection ring + glyph label render here; the label field is in the movable box.
         controller.circles.forEach { circle ->
             PlacedCircle(
                 circle = circle,
@@ -156,20 +168,10 @@ fun PlacementEditor(
                     {}
                 },
                 onRelease = {
-                    controller.deleteIfInZone(circle, zoneLeftPx, zoneTopPx, zoneRightPx, zoneBottomPx)
+                    deleteAreaBounds?.let { b ->
+                        controller.deleteIfInZone(circle, b.left, b.top, b.right, b.bottom)
+                    }
                 },
-            )
-        }
-
-        // Selected circle's stepper + label panel (pinch's non-gesture twin, plus label editing).
-        // The stepper row is hidden when radius resize is off; label editing always stays.
-        controller.selected?.let { sel ->
-            SelectedCirclePanel(
-                circle = sel,
-                showStepper = radiusResizable,
-                densityToDp = { px -> with(density) { px.toDp().value } },
-                onStep = { grow -> controller.stepSelected(grow) },
-                onLabelChange = { controller.setSelectedLabel(it) },
             )
         }
 
@@ -178,28 +180,6 @@ fun PlacementEditor(
         }
 
         MappingToolbar(controller = controller, onDone = onDone)
-    }
-}
-
-// ---- delete zone ----
-
-private const val DELETE_ZONE_WIDTH_DP = 220
-private const val DELETE_ZONE_HEIGHT_DP = 40
-private const val DELETE_ZONE_TOP_DP = 12
-
-/** "move here to delete" drop zone (mockup `.del-zone`): a dashed rose pill pinned top-center. */
-@Composable
-private fun DeleteZone(offsetXPx: Float, offsetYPx: Float, widthDp: Int, heightDp: Int) {
-    Box(
-        modifier = Modifier
-            .offsetPx(offsetXPx, offsetYPx)
-            .width(widthDp.dp)
-            .height(heightDp.dp)
-            .background(Rose.copy(alpha = 0.12f), RoundedCornerShape(12.dp))
-            .border(1.5.dp, Rose.copy(alpha = 0.7f), RoundedCornerShape(12.dp)),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(text = "MOVE HERE TO DELETE", style = MonoCaption, color = Rose, textAlign = TextAlign.Center)
     }
 }
 
@@ -276,7 +256,7 @@ private fun PlacedCircle(
     ) {
         Text(
             text = circleGlyph(circle.label, circle.keycodes),
-            style = MonoLabel,
+            style = CircleGlyphText,
             color = Color.White,
             fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center,
@@ -284,57 +264,116 @@ private fun PlacedCircle(
     }
 }
 
-// ---- selected-circle stepper + label panel ----
+// ---- movable delete/label box ----
+
+private const val DELETE_AREA_WIDTH_DP = 280
+private const val DELETE_AREA_HEIGHT_DP = 52
+private const val DELETE_BOX_TOP_DP = 16
+
+/** Text color for the delete area: a deeper rose that stays readable on the silver box. */
+private val DeleteAreaText = Color(0xFFD23A6E)
 
 /**
- * The selected circle's editing panel: a frosted pill with the radius stepper (mockup `.stepper`,
- * the non-gesture twin of pinch, per spec "pinch+stepper resize") and a compact label field (spec:
- * "optional label"). Pinned top-center just under the delete zone so it never fights the toolbar.
+ * One movable box holding the "Drag here to delete" drop area and, under it, the selected circle's
+ * label field (plus the radius stepper when tap-radius resize is on). It starts top-center and can
+ * be dragged anywhere by its handle, the same way as the toolbar, so it never blocks a spot where a
+ * circle needs to go. The drop area reports its live bounds through [onDeleteAreaBounds] so the
+ * circle release hit-test always matches where the area is drawn.
  */
 @Composable
-private fun SelectedCirclePanel(
-    circle: EditorCircle,
+private fun DeleteLabelBox(
+    controller: PlacementEditorController,
     showStepper: Boolean,
-    densityToDp: (Float) -> Float,
-    onStep: (Boolean) -> Unit,
-    onLabelChange: (String) -> Unit,
+    onDeleteAreaBounds: (Rect) -> Unit,
 ) {
-    val radiusDp = densityToDp(circle.radiusPx).roundToInt()
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        Column(
+    val density = LocalDensity.current
+    var boxSize by remember { mutableStateOf(IntSize.Zero) }
+    val topMarginPx = with(density) { DELETE_BOX_TOP_DP.dp.toPx() }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        Row(
             modifier = Modifier
-                .padding(top = (DELETE_ZONE_TOP_DP + DELETE_ZONE_HEIGHT_DP + 8).dp)
-                .frostedPill()
-                .padding(horizontal = 10.dp, vertical = 7.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+                .offsetPx(controller.deleteBoxXPx, controller.deleteBoxYPx)
+                .onSizeChanged { size ->
+                    boxSize = size
+                    controller.initDeleteBoxPosition(size.width.toFloat(), size.height.toFloat(), topMarginPx)
+                }
+                .frostedPill(cornerDp = 18)
+                .padding(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            // Radius stepper: shown only when tap-radius resize is enabled (dormant, default off).
-            if (showStepper) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+            DragHandle { dx, dy ->
+                controller.onDeleteBoxDrag(dx, dy, boxSize.width.toFloat(), boxSize.height.toFloat())
+            }
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(DELETE_AREA_WIDTH_DP.dp)
+                        .height(DELETE_AREA_HEIGHT_DP.dp)
+                        .onGloballyPositioned { coords -> onDeleteAreaBounds(coords.boundsInRoot()) }
+                        .background(Rose.copy(alpha = 0.16f), RoundedCornerShape(12.dp))
+                        .border(1.5.dp, Rose.copy(alpha = 0.75f), RoundedCornerShape(12.dp)),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    StepperButton(symbol = "−", onClick = { onStep(false) })
-                    Text(text = "r $radiusDp", style = MonoLabel, color = Ink, fontWeight = FontWeight.Bold)
-                    StepperButton(symbol = "+", onClick = { onStep(true) })
+                    Text(
+                        text = "Drag here to delete",
+                        style = EditorBody,
+                        color = DeleteAreaText,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+                controller.selected?.let { sel ->
+                    // Radius stepper: shown only when tap-radius resize is enabled (dormant, default off).
+                    if (showStepper) {
+                        val radiusDp = with(density) { sel.radiusPx.toDp().value }.roundToInt()
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            StepperButton(symbol = "−", onClick = { controller.stepSelected(false) })
+                            Text(text = "r $radiusDp", style = MonoLabel, color = Ink, fontWeight = FontWeight.Bold)
+                            StepperButton(symbol = "+", onClick = { controller.stepSelected(true) })
+                        }
+                    }
+                    OutlinedTextField(
+                        value = sel.label,
+                        onValueChange = { controller.setSelectedLabel(it) },
+                        singleLine = true,
+                        placeholder = { Text(text = "Label (optional)", style = EditorFieldText, color = InkFaint) },
+                        textStyle = EditorFieldText,
+                        modifier = Modifier.width(DELETE_AREA_WIDTH_DP.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = Ink,
+                            unfocusedTextColor = Ink,
+                            focusedBorderColor = Spectral,
+                            unfocusedBorderColor = Seam,
+                        ),
+                    )
                 }
             }
-            OutlinedTextField(
-                value = circle.label,
-                onValueChange = onLabelChange,
-                singleLine = true,
-                placeholder = { Text(text = "label (optional)", style = SansSmall, color = InkFaint) },
-                textStyle = SansSmall,
-                modifier = Modifier.width(180.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = Ink,
-                    unfocusedTextColor = Ink,
-                    focusedBorderColor = Spectral,
-                    unfocusedBorderColor = Seam,
-                ),
-            )
         }
+    }
+}
+
+/** Drag handle shared by the toolbar and the delete/label box: a 36 x 48 dp "⋮⋮" grip. */
+@Composable
+private fun DragHandle(onDrag: (Float, Float) -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(width = 36.dp, height = 48.dp)
+            .pointerInput(Unit) {
+                detectDragGestures { change, drag ->
+                    change.consume()
+                    onDrag(drag.x, drag.y)
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text = "⋮⋮", style = EditorBody, color = InkFaint)
     }
 }
 
@@ -362,22 +401,24 @@ private fun PromptBubble(onCancel: () -> Unit) {
             modifier = Modifier
                 .frostedPill()
                 .border(1.dp, Spectral.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = 22.dp, vertical = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(text = "Press a controller button or keyboard key", style = SansSmall, color = Ink)
-            Text(
-                text = "(hold several for a combo)",
-                style = MonoCaption,
-                color = InkFaint,
-            )
-            Text(
-                text = "Cancel",
-                style = SansSmall,
-                color = Spectral,
-                modifier = Modifier.tapGesture(onCancel),
-            )
+            Text(text = "Press a controller button or keyboard key", style = EditorTitle, color = Ink)
+            Text(text = "Hold several at once for a combo", style = EditorCaption, color = InkFaint)
+            Box(
+                modifier = Modifier
+                    .padding(top = 6.dp)
+                    .width(160.dp)
+                    .height(48.dp)
+                    .background(EditorButtonFill, RoundedCornerShape(10.dp))
+                    .border(1.dp, DrawerDivider, RoundedCornerShape(10.dp))
+                    .tapGesture(onCancel),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(text = "Cancel", style = EditorBody, color = VioletRich)
+            }
         }
     }
 }
@@ -402,43 +443,30 @@ private fun MappingToolbar(controller: PlacementEditorController, onDone: () -> 
                     toolbarSize = s
                     controller.initToolbarPosition(s.width.toFloat(), s.height.toFloat())
                 }
-                .frostedPill(cornerDp = 16)
-                .padding(horizontal = 9.dp, vertical = 7.dp),
+                .frostedPill(cornerDp = 18)
+                .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             // Drag handle (mockup `.drag`) — repositions the whole toolbar.
-            Box(
-                modifier = Modifier
-                    .size(width = 16.dp, height = 28.dp)
-                    .pointerInput(Unit) {
-                        detectDragGestures { change, drag ->
-                            change.consume()
-                            controller.onToolbarDrag(
-                                drag.x, drag.y,
-                                toolbarSize.width.toFloat(), toolbarSize.height.toFloat(),
-                            )
-                        }
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(text = "⋮⋮", style = MonoLabel, color = InkFaint)
+            DragHandle { dx, dy ->
+                controller.onToolbarDrag(dx, dy, toolbarSize.width.toFloat(), toolbarSize.height.toFloat())
             }
 
             Column {
-                Text(text = controller.profileName, style = MonoLabel, color = Ink, fontWeight = FontWeight.Bold)
-                Text(text = "EDITING MAP", style = MonoCaption, color = InkFaint)
+                Text(text = controller.profileName, style = EditorTitle, color = Ink)
+                Text(text = "Editing map", style = EditorCaption, color = InkFaint)
             }
 
             ToolButton(
-                label = "+",
+                label = "+ Add",
                 labelColor = Spectral,
                 background = Spectral.copy(alpha = 0.12f),
                 borderColor = Spectral.copy(alpha = 0.5f),
                 onClick = { controller.startAddCapture() },
             )
             ToolButton(
-                label = "✓",
+                label = "Done",
                 labelColor = Color.White,
                 background = Spectral,
                 borderColor = Color.Transparent,
@@ -459,7 +487,7 @@ private fun ToolButton(
     onClick: () -> Unit,
 ) {
     val base = Modifier
-        .size(34.dp)
+        .height(48.dp)
         .then(
             if (gradientDone) {
                 Modifier.background(
@@ -472,8 +500,9 @@ private fun ToolButton(
         )
         .border(1.dp, borderColor, RoundedCornerShape(10.dp))
         .tapGesture(onClick)
+        .padding(horizontal = 16.dp)
     Box(modifier = base, contentAlignment = Alignment.Center) {
-        Text(text = label, style = MonoLabel, color = labelColor, fontWeight = FontWeight.Bold)
+        Text(text = label, style = EditorTitle, color = labelColor)
     }
 }
 
