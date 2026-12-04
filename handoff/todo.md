@@ -39,7 +39,10 @@ Problems found in testing go to the top. Finished items move to `done.md`.
         7. Keep the math in a pure class with unit tests, like `ScrollGestureMath`.
     11. Model: Stardew Valley's in-game mouse (an accelerating cursor, moved with a stick).
     12. Setup: picking "Mouse" from "+ Special" opens a small menu with four rows: Move (tap it, then push the stick), Left click, Right click, and Back (tap each, then press a button). Fill in any of them, tap Done, and the mouse circle is placed on screen. Rows left empty are not used.
-    13. Pointer fades to faint (not hidden) after a few seconds without movement, and comes back fully as soon as the stick moves. Suggested: 3 seconds, about a third visible. Could later be a switch: always shown, fade, or hide.
-    14. Saved for later, not in the first version: slow the pointer down over clickable things, like Stardew Valley does. Needs Sliver to read what is on screen.
-    15. Still to decide: pointer look (arrow or violet circle, and size), start spot (middle of the screen or last spot), settings (Speed only, or Speed plus curve strength), and whether the pointer hides when mapping is off or the drawer is open (suggested: yes).
+    13. Pointer look: an arrow like a computer mouse, pointing to the top left. Size still to decide.
+    14. Fade: after about 4 to 5 seconds without movement (start with 5), the pointer fades to faint (about a third visible). It never fully disappears while mapping is on, and comes back fully as soon as the stick moves.
+    15. Start spot: wherever it was last used. It can never go off screen.
+    16. Mapping off means off: the pointer disappears, like every other mapped button. It also hides while the drawer is open.
+    17. Settings: Speed only for the first version. Saved for later: a second setting for how strong the speed-up curve is.
+    18. Saved for later, not in the first version: slow the pointer down over clickable things, like Stardew Valley does. Needs Sliver to read what is on screen.
 18. Maintainer: add screenshots for the front page.
