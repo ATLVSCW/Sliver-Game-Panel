@@ -37,6 +37,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -310,6 +311,22 @@ private fun PlacedCircle(
     }
 }
 
+/** Bold arrow for the mouse's "Up direction" setting, turned [quarterTurns] clockwise from up. */
+@Composable
+private fun UpDirectionArrow(quarterTurns: Int, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier.rotate(90f * quarterTurns)) {
+        val u = size.minDimension / 24f
+        val w = 3.4f * u
+        drawLine(Ink, Offset(12f * u, 20f * u), Offset(12f * u, 5f * u), strokeWidth = w, cap = StrokeCap.Round)
+        val head = Path().apply {
+            moveTo(5.5f * u, 11f * u)
+            lineTo(12f * u, 4.5f * u)
+            lineTo(18.5f * u, 11f * u)
+        }
+        drawPath(head, Ink, style = Stroke(width = w, cap = StrokeCap.Round, join = StrokeJoin.Round))
+    }
+}
+
 /** Mint for the mouse circle. */
 private val MouseMint = Color(0xFF30FFC4)
 
@@ -469,6 +486,7 @@ private fun DeleteLabelBox(
                         Column(
                             modifier = Modifier.weight(1f),
                             horizontalAlignment = Alignment.End,
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             CompactSetting(
                                 name = "Speed",
@@ -476,6 +494,16 @@ private fun DeleteLabelBox(
                                 onMinus = { controller.stepSelectedMouseSpeed(false) },
                                 onPlus = { controller.stepSelectedMouseSpeed(true) },
                             )
+                            // "Up direction": the bold arrow shows which way to push the stick for
+                            // up; the turn button turns it a quarter turn clockwise.
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                UpDirectionArrow(quarterTurns = sel.mouseUpDirection, modifier = Modifier.size(24.dp))
+                                Text(text = "Up direction", style = EditorSettingName, color = Ink)
+                                StepperButton(symbol = "↻", onClick = { controller.turnSelectedMouseUp() })
+                            }
                         }
                     }
                     // Scroll buttons only: Distance and Speed, each right beside its buttons.

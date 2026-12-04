@@ -67,6 +67,12 @@ data class Target(
     val mouseBack: Set<Int> = emptySet(),
     /** Mouse targets only: pointer speed, 1 (slowest) to 10. See `service/PointerMath.kt`. */
     val mouseSpeed: Int = MouseSettings.DEFAULT_SPEED,
+    /**
+     * Mouse targets only: which way to push the stick to move the pointer up, in quarter turns
+     * clockwise from normal: 0 = up, 1 = right, 2 = down, 3 = left. Lets a controller be held
+     * sideways, like a remote. See `PointerMath.turnStick`.
+     */
+    val mouseUpDirection: Int = 0,
 )
 
 /** Which stick moves the mouse pointer. A one-stick controller reports its stick as [LEFT]. */
