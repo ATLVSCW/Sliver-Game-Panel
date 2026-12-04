@@ -9,6 +9,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PixelFormat
 import android.os.Handler
+import android.os.SystemClock
 import android.util.Log
 import android.view.Choreographer
 import android.view.KeyEvent
@@ -71,7 +72,7 @@ class MouseController(
     private var fingerX = 0f
     private var fingerY = 0f
     private var fingerStroke: GestureDescription.StrokeDescription? = null
-    private var fingerSegmentRunning = false
+    private var lastFingerSentAt = 0L
 
     /**
      * Turns the mouse on (pointer shown) for [newTarget], or off when it is null. Off also lifts any
@@ -194,69 +195,79 @@ class MouseController(
     // ---- clicks ----
 
     /**
-     * Left click pressed: put a finger down at the pointer. While the button is held, short
-     * segments keep the finger down and follow the pointer, each one starting when the last ends.
+     * Left click pressed: put a finger down at the pointer, the same way held tap buttons do (a
+     * short stroke that stays down). While the button is held, a timer moves the finger to follow
+     * the pointer every [DRAG_STEP_MS]; letting go lifts it right away.
+     *
+     * Build 11 chained each step off the last one's "finished" callback. On device the finger stayed
+     * down too long, so every click turned into a long press. Each step is now sent on a timer,
+     * only after the previous one has had time to finish, like the working tap buttons.
      */
     private fun leftDown() {
         wake()
         flash()
         onTakeOverTouch()
+        mainHandler.removeCallbacks(dragStep)
         fingerDown = true
         fingerX = lastX
         fingerY = lastY
-        val down = GestureDescription.StrokeDescription(pathAt(fingerX, fingerY), 0L, FIRST_SEGMENT_MS, true)
-        fingerStroke = down
-        sendFingerSegment(down)
+        val down = GestureDescription.StrokeDescription(pathAt(fingerX, fingerY), 0L, DOWN_MS, true)
+        if (sendFinger(down)) {
+            fingerStroke = down
+            lastFingerSentAt = SystemClock.uptimeMillis()
+            mainHandler.postDelayed(dragStep, DRAG_STEP_MS)
+        } else {
+            fingerDown = false
+        }
     }
 
-    /** Left click let go: the next segment lifts the finger. */
+    /** Left click let go: lift the finger (after the last step has finished). */
     private fun leftUp() {
         fingerDown = false
+        mainHandler.removeCallbacks(dragStep)
+        if (fingerStroke == null) return
+        val wait = (lastFingerSentAt + MIN_STEP_GAP_MS - SystemClock.uptimeMillis()).coerceAtLeast(0L)
+        mainHandler.postDelayed(liftFinger, wait)
     }
 
-    private fun sendFingerSegment(stroke: GestureDescription.StrokeDescription) {
-        fingerSegmentRunning = true
-        val started = service.dispatchGesture(
-            GestureDescription.Builder().addStroke(stroke).build(),
-            object : AccessibilityService.GestureResultCallback() {
-                override fun onCompleted(gestureDescription: GestureDescription?) {
-                    fingerSegmentRunning = false
-                    if (!stroke.willContinue()) {
-                        fingerStroke = null
-                        return
-                    }
-                    nextFingerSegment()
-                }
-
-                override fun onCancelled(gestureDescription: GestureDescription?) {
-                    fingerSegmentRunning = false
+    /** While held: move the finger to the pointer if it has moved. */
+    private val dragStep = object : Runnable {
+        override fun run() {
+            val prev = fingerStroke ?: return
+            if (!fingerDown) return
+            if (lastX != fingerX || lastY != fingerY) {
+                val next = prev.continueStroke(segment(fingerX, fingerY, lastX, lastY), 0L, MOVE_MS, true)
+                if (sendFinger(next)) {
+                    fingerStroke = next
+                    fingerX = lastX
+                    fingerY = lastY
+                    lastFingerSentAt = SystemClock.uptimeMillis()
+                } else {
                     fingerStroke = null
+                    fingerDown = false
+                    return
                 }
-            },
-            mainHandler,
-        )
-        if (!started) {
-            Log.w(TAG, "Mouse finger dispatchGesture returned false")
-            fingerSegmentRunning = false
-            fingerStroke = null
+            }
+            mainHandler.postDelayed(this, DRAG_STEP_MS)
         }
     }
 
-    /** Continues the finger from where it was to the pointer, lifting it if the button is up. */
-    private fun nextFingerSegment() {
-        val prev = fingerStroke ?: return
-        val toX = lastX
-        val toY = lastY
-        val path = Path().apply {
-            moveTo(fingerX, fingerY)
-            lineTo(toX, toY)
-        }
-        val keepDown = fingerDown
-        val next = prev.continueStroke(path, 0L, SEGMENT_MS, keepDown)
-        fingerX = toX
-        fingerY = toY
-        fingerStroke = next
-        sendFingerSegment(next)
+    private val liftFinger = Runnable {
+        val prev = fingerStroke ?: return@Runnable
+        fingerStroke = null
+        val last = prev.continueStroke(segment(fingerX, fingerY, lastX, lastY), 0L, MOVE_MS, false)
+        sendFinger(last)
+    }
+
+    private fun sendFinger(stroke: GestureDescription.StrokeDescription): Boolean {
+        val started = service.dispatchGesture(GestureDescription.Builder().addStroke(stroke).build(), null, null)
+        if (!started) Log.w(TAG, "Mouse finger dispatchGesture returned false")
+        return started
+    }
+
+    private fun segment(fromX: Float, fromY: Float, toX: Float, toY: Float) = Path().apply {
+        moveTo(fromX, fromY)
+        lineTo(toX, toY)
     }
 
     /** Right click: a long press at the pointer. */
@@ -282,6 +293,9 @@ class MouseController(
         rightHeld = false
         backHeld = false
         fingerDown = false
+        mainHandler.removeCallbacks(dragStep)
+        mainHandler.removeCallbacks(liftFinger)
+        if (fingerStroke != null) liftFinger.run()
         stickX = 0f
         stickY = 0f
         math.reset()
@@ -389,8 +403,13 @@ class MouseController(
         const val FADED_ALPHA = 0.33f
         const val DEFAULT_POINTER_DP = 24f
         const val LONG_PRESS_MS = 650L
-        private const val FIRST_SEGMENT_MS = 16L
-        private const val SEGMENT_MS = 24L
+        /** First touch of a left click: same length as a tap button's touch. */
+        private const val DOWN_MS = 60L
+        /** Each drag step's length, and how often a step is sent while held. */
+        private const val MOVE_MS = 20L
+        private const val DRAG_STEP_MS = 70L
+        /** Never send the next step until the last one has had this long to finish. */
+        private const val MIN_STEP_GAP_MS = 70L
 
         /** Where the pointer was last, kept for the life of the app so it starts there next time. */
         private var lastX = -1f
