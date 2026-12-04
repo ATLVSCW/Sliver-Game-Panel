@@ -2,6 +2,7 @@ package com.sliver.gamepanel.overlay
 
 import android.view.KeyEvent
 import com.sliver.gamepanel.service.BindableKeys
+import com.sliver.gamepanel.service.StickKeys
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -414,7 +415,7 @@ private fun DeleteLabelBox(
                     if (sel.action.isScroll) {
                         ScrollSettingRow(
                             label = "Distance",
-                            valueText = "${sel.scrollDistancePercent}%",
+                            valueText = "${sel.scrollDistancePercent}",
                             onMinus = { controller.stepSelectedScrollDistance(false) },
                             onPlus = { controller.stepSelectedScrollDistance(true) },
                         )
@@ -765,7 +766,8 @@ private fun keycodeGlyph(keyCode: Int): String = when (keyCode) {
     KeyEvent.KEYCODE_DPAD_LEFT -> "←"
     KeyEvent.KEYCODE_DPAD_RIGHT -> "→"
     KeyEvent.KEYCODE_DPAD_CENTER -> "●"
-    else -> if (BindableKeys.isKeyboardKey(keyCode)) "⌨" + keyboardKeyName(keyCode) else keyCode.toString()
+    else -> StickKeys.glyph(keyCode)
+        ?: if (BindableKeys.isKeyboardKey(keyCode)) "⌨" + keyboardKeyName(keyCode) else keyCode.toString()
 }
 
 /**

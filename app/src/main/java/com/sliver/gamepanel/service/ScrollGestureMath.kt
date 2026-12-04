@@ -21,6 +21,24 @@ object ScrollGestureMath {
     /** Keep the swipe this far from the top and bottom edges (fraction of the screen height). */
     const val EDGE_MARGIN_FRACTION = 0.04f
 
+    /** Length of the drag at Distance 1: a tiny nudge. */
+    const val MIN_LENGTH_DP = 20f
+
+    /** Length of the drag at Distance 100, as a fraction of the screen height. */
+    const val MAX_LENGTH_FRACTION = 0.9f
+
+    /**
+     * Drag length for a Distance level: 1 is [MIN_LENGTH_DP], 100 is [MAX_LENGTH_FRACTION] of the
+     * screen, and the levels in between are spread evenly.
+     */
+    fun lengthPx(distance: Int, screenHeightPx: Float, density: Float): Float {
+        val level = distance.coerceIn(ScrollSettings.MIN_DISTANCE_PERCENT, ScrollSettings.MAX_DISTANCE_PERCENT)
+        val minPx = MIN_LENGTH_DP * density
+        val maxPx = (screenHeightPx * MAX_LENGTH_FRACTION).coerceAtLeast(minPx)
+        val span = ScrollSettings.MAX_DISTANCE_PERCENT - ScrollSettings.MIN_DISTANCE_PERCENT
+        return minPx + (maxPx - minPx) * (level - ScrollSettings.MIN_DISTANCE_PERCENT) / span
+    }
+
     /**
      * Glide speed for each Speed level 1..5, in screen heights per second. Level 1 is a slow, gentle
      * read-along pace; level 5 is still a smooth swipe.
@@ -36,7 +54,7 @@ object ScrollGestureMath {
     /**
      * The swipe for one press of a scroll button at [centerYPx].
      *
-     * The swipe is centered on the button's spot and is [distancePercent] of the screen height long.
+     * The swipe is centered on the button's spot and is [lengthPx] long for [distancePercent].
      * If that would run past the screen's top or bottom margin, it is shifted to fit; if it is longer
      * than the space between the margins, it is shortened to fit.
      */
@@ -46,11 +64,11 @@ object ScrollGestureMath {
         screenHeightPx: Float,
         distancePercent: Int,
         speed: Int,
+        density: Float,
     ): SwipeLine {
         val margin = screenHeightPx * EDGE_MARGIN_FRACTION
         val usable = (screenHeightPx - 2f * margin).coerceAtLeast(1f)
-        val pct = distancePercent.coerceIn(ScrollSettings.MIN_DISTANCE_PERCENT, ScrollSettings.MAX_DISTANCE_PERCENT)
-        val length = (screenHeightPx * pct / 100f).coerceAtMost(usable)
+        val length = lengthPx(distancePercent, screenHeightPx, density).coerceAtMost(usable)
 
         var top = centerYPx - length / 2f
         var bottom = centerYPx + length / 2f

@@ -12,6 +12,8 @@ Newest first. Each entry says what was decided and, where useful, why.
    3. A scroll circle shows a down or up arrow. Its movable box shows Size and Label as usual (Size buttons unchanged), then Distance and Speed at the bottom so they stand out. These two show only for scroll circles.
    4. Distance is the percent of the screen height one press moves (default 25%, so four presses move one screen). Speed is how fast it glides, 1 slowest to 5.
    5. A tap moves one Distance; holding keeps scrolling slowly until release. "Scroll down" moves further down the page (the finger swipes up).
+   6. Distance is a level from 1 to 100. 1 barely moves the page (about a 20dp drag); 100 drags most of the screen.
+   7. Scroll buttons can be assigned to a stick or D-pad direction (Android 14 and up). They are meant for reading, not games: while a profile with a stick or D-pad direction is active and mapping is on, no stick or D-pad movement reaches the app on screen, since Android only lets Sliver take all of it or none.
 2. Heat reading for tablets that block the chip temperature files (for example the MediaTek Galaxy Tab S10, where the CPU and GPU temps read "n/a"). It uses Android's own thermal status and thermal headroom, which any app can read without root, Shizuku, or ADB. The existing CPU, GPU, battery, and RAM readings are not changed.
    1. A "HEAT" row sits right under FPS on the rail (shows a percent) and on the Stats tab (HEAT, status label, percent, and a bar). It shows only when the CPU and GPU temps can't be read.
    2. The percent is thermal headroom times 100. 100% is where heavy slowdown (Android's Severe level) starts, and it can go above 100%. 0% is not a temperature. It mostly follows the skin temperature, not the chip.

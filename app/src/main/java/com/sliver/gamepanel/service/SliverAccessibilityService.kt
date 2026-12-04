@@ -6,11 +6,14 @@ import android.accessibilityservice.GestureDescription
 import android.content.res.Configuration
 import android.graphics.Path
 import android.hardware.input.InputManager
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
+import android.view.InputDevice
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.accessibility.AccessibilityEvent
 import com.sliver.gamepanel.data.SettingsRepository
 import com.sliver.gamepanel.data.model.Target
@@ -149,6 +152,7 @@ class SliverAccessibilityService : AccessibilityService() {
             settingsRepository.settings.collect { settings ->
                 mappingEnabledCache = settings.mappingEnabled
                 confirmationFlashEnabledCache = settings.confirmationFlashEnabled
+                mainHandler.post { refreshStickListening() }
             }
         }
         scope.launch {
@@ -156,7 +160,58 @@ class SliverAccessibilityService : AccessibilityService() {
                 val active = state.profiles.firstOrNull { it.id == state.activeProfileId }
                     ?: state.profiles.firstOrNull()
                 activeProfileTargetsCache = active?.targets.orEmpty()
+                mainHandler.post { refreshStickListening() }
             }
+        }
+        scope.launch {
+            AppState.isPlacementEditorOpen.collect { mainHandler.post { refreshStickListening() } }
+        }
+        scope.launch {
+            AppState.isShelfTextInputOpen.collect { mainHandler.post { refreshStickListening() } }
+        }
+    }
+
+    // ---- stick and D-pad movement (Android 14 and up) ----
+
+    /** Turns stick and D-pad movement into direction presses (see [StickKeys]). Main thread only. */
+    private val stickTracker = StickDirectionTracker()
+
+    /** True while this service is reading controller movement. Main thread only. */
+    private var listeningToSticks = false
+
+    /**
+     * Starts or stops reading controller movement. Android 14 and up let an accessibility service
+     * read stick and D-pad movement, but while it does, that movement no longer reaches the app on
+     * screen (for every stick and the D-pad, not just the ones mapped). So this is on only when all
+     * of these are true:
+     *
+     * 1. Mapping is on.
+     * 2. The active profile has a stick or D-pad direction mapped.
+     * 3. The button-placing screen and the drawer's text boxes are closed (the placing screen reads
+     *    movement itself to assign directions).
+     */
+    private fun refreshStickListening() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return
+        val editorOpen = AppState.isPlacementEditorOpen.value || AppState.isShelfTextInputOpen.value
+        val want = mappingEnabledCache && !editorOpen &&
+            StickKeys.needsMovement(activeProfileTargetsCache.flatMap { it.keycodes })
+        if (want == listeningToSticks) return
+        val info = serviceInfo ?: return
+        info.motionEventSources = if (want) InputDevice.SOURCE_JOYSTICK else 0
+        serviceInfo = info
+        listeningToSticks = want
+        if (!want) releaseStickDirections()
+    }
+
+    /** Releases any held stick or D-pad direction, so nothing stays pressed when reading stops. */
+    private fun releaseStickDirections() {
+        for (code in stickTracker.reset()) handleInput(code, KeyEvent.ACTION_UP)
+    }
+
+    /** Controller movement, while [listeningToSticks]: each direction works like a button. */
+    override fun onMotionEvent(event: MotionEvent) {
+        for (change in stickTracker.update(event)) {
+            handleInput(change.code, if (change.pressed) KeyEvent.ACTION_DOWN else KeyEvent.ACTION_UP)
         }
     }
 
@@ -176,10 +231,13 @@ class SliverAccessibilityService : AccessibilityService() {
      * result. On a completed binding ([KeyCaptureDecision.firedTarget] non-null) it dispatches the
      * P5 tap + confirmation flash — see [onBoundTargetFired].
      */
-    override fun onKeyEvent(event: KeyEvent): Boolean {
+    override fun onKeyEvent(event: KeyEvent): Boolean = handleInput(event.keyCode, event.action)
+
+    /** One press or release, from a key event or a stick direction. Returns true to consume it. */
+    private fun handleInput(keyCode: Int, action: Int): Boolean {
         val decision = keyCaptureResolver.onKeyEvent(
-            keyCode = event.keyCode,
-            action = event.action,
+            keyCode = keyCode,
+            action = action,
             mappingEnabled = mappingEnabledCache,
             // The shelf's own text box counts as "editor open" too, so mapped keyboard keys still
             // type into it instead of tapping the screen.
@@ -477,6 +535,7 @@ class SliverAccessibilityService : AccessibilityService() {
             screenHeightPx = screenHeightPx,
             distancePercent = target.scrollDistancePercent,
             speed = target.scrollSpeed,
+            density = resources.displayMetrics.density,
         )
         val swipePath = Path().apply {
             moveTo(xPx, line.startYPx)

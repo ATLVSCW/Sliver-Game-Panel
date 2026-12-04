@@ -50,7 +50,10 @@ data class Target(
     val label: String? = null,
     /** What the target does when its button is pressed. Older saved targets decode to [TargetAction.TAP]. */
     val action: TargetAction = TargetAction.TAP,
-    /** Scroll targets only: how far one press scrolls, as a percent of the screen height. */
+    /**
+     * Scroll targets only: how far one press scrolls, from 1 (a tiny nudge, about 20dp) to 100 (most
+     * of the screen). See `ScrollGestureMath.lengthPx`.
+     */
     val scrollDistancePercent: Int = ScrollSettings.DEFAULT_DISTANCE_PERCENT,
     /** Scroll targets only: how fast the scroll glides, 1 (slowest) to 5 (fastest). */
     val scrollSpeed: Int = ScrollSettings.DEFAULT_SPEED,
@@ -77,16 +80,29 @@ enum class TargetAction {
 /** Limits and steps for the scroll target's Distance and Speed steppers. */
 object ScrollSettings {
     const val DEFAULT_DISTANCE_PERCENT = 25
-    const val MIN_DISTANCE_PERCENT = 5
-    const val MAX_DISTANCE_PERCENT = 90
-    const val DISTANCE_STEP_PERCENT = 5
+    const val MIN_DISTANCE_PERCENT = 1
+    const val MAX_DISTANCE_PERCENT = 100
+
+    /** Distance steps by 1 from 1 to 10 (fine control for small moves), then by 5. */
+    private const val FINE_STEPS_UP_TO = 10
+    private const val COARSE_STEP = 5
 
     const val DEFAULT_SPEED = 3
     const val MIN_SPEED = 1
     const val MAX_SPEED = 5
 
-    fun nextDistance(current: Int, deltaSteps: Int): Int =
-        (current + deltaSteps * DISTANCE_STEP_PERCENT).coerceIn(MIN_DISTANCE_PERCENT, MAX_DISTANCE_PERCENT)
+    fun nextDistance(current: Int, deltaSteps: Int): Int {
+        var value = current.coerceIn(MIN_DISTANCE_PERCENT, MAX_DISTANCE_PERCENT)
+        repeat(kotlin.math.abs(deltaSteps)) {
+            value = if (deltaSteps > 0) {
+                if (value < FINE_STEPS_UP_TO) value + 1 else (value / COARSE_STEP + 1) * COARSE_STEP
+            } else {
+                if (value <= FINE_STEPS_UP_TO) value - 1 else ((value - 1) / COARSE_STEP) * COARSE_STEP
+            }
+            value = value.coerceIn(MIN_DISTANCE_PERCENT, MAX_DISTANCE_PERCENT)
+        }
+        return value
+    }
 
     fun nextSpeed(current: Int, deltaSteps: Int): Int =
         (current + deltaSteps).coerceIn(MIN_SPEED, MAX_SPEED)
