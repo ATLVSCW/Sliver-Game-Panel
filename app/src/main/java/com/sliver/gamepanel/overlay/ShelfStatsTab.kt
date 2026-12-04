@@ -451,7 +451,13 @@ private fun StepperButton(symbol: String, onClick: () -> Unit) {
             },
         contentAlignment = Alignment.Center,
     ) {
-        Text(text = symbol, style = StatLabel, color = Ink)
+        // Bigger, bold symbol so "−" and "+" are easy to see; the button itself stays 28dp.
+        Text(
+            text = symbol,
+            style = StatLabel.copy(fontSize = 18.sp, lineHeight = 20.sp, letterSpacing = 0.sp),
+            color = Ink,
+            fontWeight = FontWeight.Bold,
+        )
     }
 }
 
