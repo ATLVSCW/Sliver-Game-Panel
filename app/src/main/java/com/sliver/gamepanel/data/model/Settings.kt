@@ -78,6 +78,12 @@ data class Settings(
     val lastTab: ShelfTab = ShelfTab.STATS,
     val tempAlertEnabled: Boolean = false,
     val tempAlertThresholdCelsius: Float = 45.0f,
+    /**
+     * Heat part of the temp alert: pulse the sliver when Android's thermal headroom reaches this
+     * percent (100 = where heavy slowdown starts). Shares the on/off switch with the degrees part.
+     * An existing `settings.json` without this field decodes to the default.
+     */
+    val heatAlertThresholdPercent: Float = 100.0f,
     val thermalZoneSelection: ThermalZoneSelection = ThermalZoneSelection(),
     /**
      * Display unit for temperatures. Celsius is always the stored/canonical value throughout the

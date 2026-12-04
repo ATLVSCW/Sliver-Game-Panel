@@ -5,6 +5,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.BatteryManager
+import android.os.Build
+import android.os.PowerManager
 import android.util.Log
 import com.sliver.gamepanel.data.SettingsRepository
 import com.sliver.gamepanel.data.model.ThermalZoneSelection
@@ -40,6 +42,14 @@ import kotlinx.coroutines.launch
  *   so a missing reading is treated as `0f` rather than null — see [readBatteryTempCelsius]'s doc
  *   comment for why `0f` (not null) was chosen as the not-yet-available sentinel.
  * @property ramUsedBytes / [ramTotalBytes] / [ramPercent] RAM usage from `ActivityManager.MemoryInfo`.
+ * @property heatPercent Android's thermal headroom as a percent (100 = heavy slowdown starts), or
+ *   null when the tablet does not support it. See [HeatLevel].
+ * @property heatLabel plain label for Android's thermal status (for example "Normal"), or null.
+ * @property heatStartPercents the percent where each thermal status level 1..6 starts on this
+ *   tablet (the tablet's own numbers where given, backup lines otherwise). See [HeatLevel.startPercents].
+ * @property chipTempsBlocked true when neither the CPU nor the GPU temperature could be read this
+ *   poll (for example on tablets that block the chip temperature files). The Heat row is shown
+ *   only when this is true. False before the first poll, so it never flashes on tablets that work.
  */
 data class TelemetrySnapshot(
     val cpuTempCelsius: Float?,
@@ -48,6 +58,10 @@ data class TelemetrySnapshot(
     val ramUsedBytes: Long,
     val ramTotalBytes: Long,
     val ramPercent: Float,
+    val heatPercent: Float? = null,
+    val heatLabel: String? = null,
+    val heatStartPercents: List<Float> = HeatLevel.BACKUP_START_PERCENT,
+    val chipTempsBlocked: Boolean = false,
 )
 
 /**
@@ -79,6 +93,10 @@ class TelemetrySampler(context: Context) {
 
     private val appContext = context.applicationContext
     private val activityManager = appContext.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+    private val powerManager = appContext.getSystemService(Context.POWER_SERVICE) as? PowerManager
+
+    /** This tablet's percent lines for each thermal status, read once at [start]. */
+    private var heatStartPercents: List<Float> = HeatLevel.BACKUP_START_PERCENT
 
     private val _snapshots = MutableStateFlow(EMPTY_SNAPSHOT)
     val snapshots: StateFlow<TelemetrySnapshot> = _snapshots.asStateFlow()
@@ -99,6 +117,7 @@ class TelemetrySampler(context: Context) {
         if (pollJob != null) return
         pollJob = scope.launch {
             resolveZones(settingsRepository)
+            heatStartPercents = HeatLevel.startPercents(readHeadroomThresholds())
             while (true) {
                 _snapshots.value = sampleOnce()
                 delay(POLL_INTERVAL_MILLIS)
@@ -145,6 +164,13 @@ class TelemetrySampler(context: Context) {
         val memInfo = ActivityManager.MemoryInfo().also { activityManager.getMemoryInfo(it) }
         val ramUsed = (memInfo.totalMem - memInfo.availMem).coerceAtLeast(0L)
         val ramPercent = ramPercentOf(ramUsed, memInfo.totalMem)
+        // Polled every 1.5 s, slower than the once-per-second limit, so headroom does not return NaN
+        // from being asked too often.
+        val heatPercent = HeatLevel.headroomToPercent(
+            runCatching { powerManager?.getThermalHeadroom(0) }.getOrNull(),
+        )
+        val heatStatus = runCatching { powerManager?.currentThermalStatus }.getOrNull()
+        val heatLabel = HeatLevel.labelFor(heatStatus, heatPercent, heatStartPercents)
 
         return TelemetrySnapshot(
             cpuTempCelsius = cpuTemp,
@@ -153,7 +179,18 @@ class TelemetrySampler(context: Context) {
             ramUsedBytes = ramUsed,
             ramTotalBytes = memInfo.totalMem,
             ramPercent = ramPercent,
+            heatPercent = heatPercent,
+            heatLabel = heatLabel,
+            heatStartPercents = heatStartPercents,
+            chipTempsBlocked = cpuTemp == null && gpuTemp == null,
         )
+    }
+
+    /** The tablet's own headroom value for each thermal status (Android 15 and up), or null. */
+    private fun readHeadroomThresholds(): FloatArray? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) return null
+        val map = runCatching { powerManager?.thermalHeadroomThresholds }.getOrNull() ?: return null
+        return FloatArray(7) { status -> map[status] ?: Float.NaN }
     }
 
     private companion object {
