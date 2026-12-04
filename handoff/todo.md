@@ -18,5 +18,14 @@ Problems found in testing go to the top. Finished items move to `done.md`.
 13. Test the bigger Mapping tab and button-placing screen in Build 3 on both tablets: profile picker, Rename, + New, Delete profile and its question, Switch profile rows, the movable delete/label box (drag it, drop a circle on the delete area, edit a label), the bigger toolbar, and the "press a key" prompt.
 14. Problem found in testing: on a Galaxy Tab S10, the drawer shows up slightly smaller than on the Galaxy Tab S9+. The drawer width is a fixed 280dp (`SHELF_PANEL_WIDTH_DP`), so its real size changes with each screen's density and the Screen zoom setting. Re-check after Build 3's bigger text and buttons. Add a drawer size setting (plus and minus, like Idle opacity) only if it is still needed.
 15. Test keyboard key mapping in Build 1: bind a keyboard key and a controller-plus-key combo, check both tap, check unbound keys still type, and check the profile name box still types a mapped key.
-16. Idea for later, not planned yet: use a controller joystick as a mouse pointer, or for scrolling. This would add a lot of code and size, so weigh it before starting.
+16. Idea for later, not planned yet: use a controller stick as a mouse pointer. (Stick scrolling is done; see the special scroll buttons.) Notes agreed so far:
+    1. Android does not let an app move the real mouse pointer without root (only real hardware like a Bluetooth mouse feeds Android's own pointer). So Sliver draws its own pointer on screen and sends touches where it is, the same way it taps now.
+    2. Add it as another Special button. Its circle is only a placeholder; where it sits on screen does not matter.
+    3. It reads the stick through the same movement reading the scroll buttons use (Android 14 and up), so the same blocking applies: while that profile is on, the sticks and D-pad only do what Sliver maps them to. Meant for reading and browsing, not games.
+    4. Example setup: one stick moves the pointer, the other stick scrolls, plus buttons for click, right click, and back. The same stick can't be both.
+    5. Click: tap where the pointer is. Holding click puts a finger down, moving the stick drags it, and letting go lifts it (pull pages, drag things). Like a finger, holding click for a moment before moving picks up an item, such as an app icon on the home screen.
+    6. Right click: a long press where the pointer is (touch screens have no true right click).
+    7. Back: the same as Android's back button.
+    8. A click while a scroll is moving stops that scroll, since Android runs one touch action at a time.
+    9. Expect a lot of fine-tuning: pointer speed, and how it speeds up as the stick is pushed further.
 17. Maintainer: add screenshots for the front page.
