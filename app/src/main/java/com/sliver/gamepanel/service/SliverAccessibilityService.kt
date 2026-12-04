@@ -262,6 +262,11 @@ class SliverAccessibilityService : AccessibilityService() {
             screenHeightPx = metrics.heightPixels.toFloat(),
         )
 
+        if (target.action.isScroll) {
+            startScroll(target, point.xPx, point.yPx, metrics.heightPixels.toFloat())
+            return
+        }
+
         pressPointer(target.id, point.xPx, point.yPx)
 
         // Gate the *visual* flash on the setting (the tap above already fired regardless). Emitting
@@ -335,7 +340,13 @@ class SliverAccessibilityService : AccessibilityService() {
      * the continuation supersedes the down stroke's remaining time rather than queueing behind it.
      */
     private fun onBoundTargetsReleased(targets: List<Target>) {
-        val ids = targets.map { it.id }
+        val scrollIds = targets.filter { it.action.isScroll }.map { it.id }
+        if (scrollIds.isNotEmpty()) {
+            // A released scroll button finishes the swipe it is on, then stops (see runScrollChunk).
+            mainHandler.post { heldScrollTargets.removeAll(scrollIds.toSet()) }
+        }
+        val ids = targets.filterNot { it.action.isScroll }.map { it.id }
+        if (ids.isEmpty()) return
         mainHandler.post {
             val held = ids.filter { heldPointers.containsKey(it) }.toSet()
             if (held.isEmpty()) return@post
@@ -422,6 +433,87 @@ class SliverAccessibilityService : AccessibilityService() {
         }
     }
 
+    // ---- special scroll buttons ----
+
+    /** Scroll buttons whose physical button is still held. Main thread only. */
+    private val heldScrollTargets = HashSet<String>()
+
+    /** The scroll button whose swipes are running now, or null. One scroll runs at a time. */
+    private var scrollChainTargetId: String? = null
+
+    /** When the running scroll started, for the [MAX_HOLD_MS] safety stop. */
+    private var scrollChainStartedAtMs = 0L
+
+    /**
+     * A scroll button was pressed: do one slow swipe through its spot, then a short still pause so
+     * the page stops. While the button stays held, swipes repeat back to back (see [runScrollChunk]).
+     *
+     * A new gesture replaces whatever was being dispatched, which cancels any held tap pointers, so
+     * their bookkeeping is dropped here (constraint 2 in [dispatchHeldPointers]).
+     */
+    private fun startScroll(target: Target, xPx: Float, yPx: Float, screenHeightPx: Float) {
+        mainHandler.post {
+            heldScrollTargets.add(target.id)
+            if (scrollChainTargetId != null) return@post
+            if (heldPointers.isNotEmpty()) forgetAllPointers()
+            scrollChainTargetId = target.id
+            scrollChainStartedAtMs = SystemClock.uptimeMillis()
+            runScrollChunk(target, xPx, yPx, screenHeightPx)
+        }
+    }
+
+    /** One swipe plus its end pause. Starts the next one only if the button is still held. */
+    private fun runScrollChunk(target: Target, xPx: Float, yPx: Float, screenHeightPx: Float) {
+        val line = ScrollGestureMath.swipeLine(
+            action = target.action,
+            centerYPx = yPx,
+            screenHeightPx = screenHeightPx,
+            distancePercent = target.scrollDistancePercent,
+            speed = target.scrollSpeed,
+        )
+        val swipePath = Path().apply {
+            moveTo(xPx, line.startYPx)
+            lineTo(xPx, line.endYPx)
+        }
+        val swipe = GestureDescription.StrokeDescription(swipePath, 0L, line.durationMs, true)
+        val swipeStarted = dispatchGesture(
+            GestureDescription.Builder().addStroke(swipe).build(),
+            object : AccessibilityService.GestureResultCallback() {
+                override fun onCompleted(gestureDescription: GestureDescription?) {
+                    // Finger stays down, still, at the end point, then lifts: the page stops there.
+                    val pause = swipe.continueStroke(pathAt(xPx, line.endYPx), 0L, ScrollGestureMath.END_PAUSE_MS, false)
+                    val pauseStarted = dispatchGesture(
+                        GestureDescription.Builder().addStroke(pause).build(),
+                        object : AccessibilityService.GestureResultCallback() {
+                            override fun onCompleted(gestureDescription: GestureDescription?) {
+                                val keepGoing = target.id in heldScrollTargets &&
+                                    scrollChainTargetId == target.id &&
+                                    SystemClock.uptimeMillis() - scrollChainStartedAtMs < MAX_HOLD_MS
+                                if (keepGoing) runScrollChunk(target, xPx, yPx, screenHeightPx) else endScroll()
+                            }
+
+                            override fun onCancelled(gestureDescription: GestureDescription?) = endScroll()
+                        },
+                        mainHandler,
+                    )
+                    if (!pauseStarted) endScroll()
+                }
+
+                // Another gesture (for example a tap button) took over the screen: stop scrolling.
+                override fun onCancelled(gestureDescription: GestureDescription?) = endScroll()
+            },
+            mainHandler,
+        )
+        if (!swipeStarted) {
+            Log.w(TAG, "Scroll dispatchGesture returned false for target=${target.id}")
+            endScroll()
+        }
+    }
+
+    private fun endScroll() {
+        scrollChainTargetId = null
+    }
+
     /** Drops all pointer bookkeeping + guards without dispatching (the touch is already gone/invalid). */
     private fun forgetAllPointers() {
         heldPointers.values.forEach { pointer ->
@@ -463,6 +555,8 @@ class SliverAccessibilityService : AccessibilityService() {
         val stranded = keyCaptureResolver.reset()
         if (stranded.isNotEmpty()) liftPointers(stranded.map { it.id }.toSet())
         forgetAllPointers()
+        heldScrollTargets.clear()
+        endScroll()
     }
 
     private companion object {

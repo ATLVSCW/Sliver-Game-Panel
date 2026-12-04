@@ -48,7 +48,49 @@ data class Target(
     val landscape: Placement? = null,
     val keycodes: Set<Int> = emptySet(),
     val label: String? = null,
+    /** What the target does when its button is pressed. Older saved targets decode to [TargetAction.TAP]. */
+    val action: TargetAction = TargetAction.TAP,
+    /** Scroll targets only: how far one press scrolls, as a percent of the screen height. */
+    val scrollDistancePercent: Int = ScrollSettings.DEFAULT_DISTANCE_PERCENT,
+    /** Scroll targets only: how fast the scroll glides, 1 (slowest) to 5 (fastest). */
+    val scrollSpeed: Int = ScrollSettings.DEFAULT_SPEED,
 )
+
+/**
+ * What a mapped button does.
+ *
+ * 1. [TAP]: touches the screen at the target's spot (held for as long as the button is held).
+ * 2. [SCROLL_UP] / [SCROLL_DOWN]: special buttons. A press does one slow, smooth swipe at the
+ *    target's spot that moves the page by the target's distance. Holding the button keeps
+ *    scrolling until it is released. "Scroll down" moves further down the page, like reading on.
+ */
+@Serializable
+enum class TargetAction {
+    TAP,
+    SCROLL_UP,
+    SCROLL_DOWN,
+    ;
+
+    val isScroll: Boolean get() = this != TAP
+}
+
+/** Limits and steps for the scroll target's Distance and Speed steppers. */
+object ScrollSettings {
+    const val DEFAULT_DISTANCE_PERCENT = 25
+    const val MIN_DISTANCE_PERCENT = 5
+    const val MAX_DISTANCE_PERCENT = 90
+    const val DISTANCE_STEP_PERCENT = 5
+
+    const val DEFAULT_SPEED = 3
+    const val MIN_SPEED = 1
+    const val MAX_SPEED = 5
+
+    fun nextDistance(current: Int, deltaSteps: Int): Int =
+        (current + deltaSteps * DISTANCE_STEP_PERCENT).coerceIn(MIN_DISTANCE_PERCENT, MAX_DISTANCE_PERCENT)
+
+    fun nextSpeed(current: Int, deltaSteps: Int): Int =
+        (current + deltaSteps).coerceIn(MIN_SPEED, MAX_SPEED)
+}
 
 /**
  * A named, standalone map of [Target]s (spec.md "Profile / map profile"). Profiles are global -

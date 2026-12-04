@@ -8,6 +8,8 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.setValue
 import com.sliver.gamepanel.data.model.Placement
 import com.sliver.gamepanel.data.model.Profile
+import com.sliver.gamepanel.data.model.ScrollSettings
+import com.sliver.gamepanel.data.model.TargetAction
 import com.sliver.gamepanel.data.model.Target
 import java.util.UUID
 
@@ -32,7 +34,12 @@ class EditorCircle(
     val keycodes: Set<Int>,
     label: String?,
     val otherOrientationPlacement: Placement?,
+    val action: TargetAction = TargetAction.TAP,
+    scrollDistancePercent: Int = ScrollSettings.DEFAULT_DISTANCE_PERCENT,
+    scrollSpeed: Int = ScrollSettings.DEFAULT_SPEED,
 ) {
+    var scrollDistancePercent by mutableStateOf(scrollDistancePercent)
+    var scrollSpeed by mutableStateOf(scrollSpeed)
     var centerXPx by mutableStateOf(centerXPx)
     var centerYPx by mutableStateOf(centerYPx)
     var radiusPx by mutableStateOf(radiusPx)
@@ -95,6 +102,16 @@ class PlacementEditorController(
     /** True while the add-button prompt is up and [onKeyEvent] is listening for a physical button. */
     var isCapturing: Boolean by mutableStateOf(false)
         private set
+
+    /** True while the "Special buttons" pick list is open. */
+    var isSpecialPickerOpen: Boolean by mutableStateOf(false)
+        private set
+
+    /**
+     * What the next captured button will add. Set by the special pick list; goes back to
+     * [TargetAction.TAP] after each capture ends, so "+ Add" is back to normal.
+     */
+    private var pendingAction: TargetAction = TargetAction.TAP
 
     /** Live toolbar top-left position in px, finger-draggable by its handle. */
     var toolbarXPx: Float by mutableStateOf(0f)
@@ -159,6 +176,27 @@ class PlacementEditorController(
 
     /** Add-button tapped: begin listening for the next physical button/combo. */
     fun startAddCapture() {
+        isSpecialPickerOpen = false
+        pendingAction = TargetAction.TAP
+        capturePending.clear()
+        captureDown.clear()
+        isCapturing = true
+    }
+
+    /** "+ Special": opens the pick list. */
+    fun openSpecialPicker() {
+        if (isCapturing) cancelCapture()
+        isSpecialPickerOpen = true
+    }
+
+    fun closeSpecialPicker() {
+        isSpecialPickerOpen = false
+    }
+
+    /** A special button was picked from the list: wait for the button to assign to it. */
+    fun startSpecialCapture(action: TargetAction) {
+        isSpecialPickerOpen = false
+        pendingAction = action
         capturePending.clear()
         captureDown.clear()
         isCapturing = true
@@ -169,6 +207,7 @@ class PlacementEditorController(
         capturePending.clear()
         captureDown.clear()
         isCapturing = false
+        pendingAction = TargetAction.TAP
     }
 
     /**
@@ -205,10 +244,12 @@ class PlacementEditorController(
         capturePending.clear()
         captureDown.clear()
         isCapturing = false
-        addCircle(keycodes)
+        val action = pendingAction
+        pendingAction = TargetAction.TAP
+        addCircle(keycodes, action)
     }
 
-    private fun addCircle(keycodes: Set<Int>) {
+    private fun addCircle(keycodes: Set<Int>, action: TargetAction) {
         val circle = EditorCircle(
             id = UUID.randomUUID().toString(),
             centerXPx = screenWidthPx / 2f,
@@ -217,6 +258,7 @@ class PlacementEditorController(
             keycodes = keycodes,
             label = null,
             otherOrientationPlacement = null,
+            action = action,
         )
         circles.add(circle)
         selectedId = circle.id
@@ -244,6 +286,18 @@ class PlacementEditorController(
 
     fun setSelectedLabel(label: String) {
         selected?.label = label
+    }
+
+    /** Scroll targets: Distance stepper. */
+    fun stepSelectedScrollDistance(grow: Boolean) {
+        val c = selected?.takeIf { it.action.isScroll } ?: return
+        c.scrollDistancePercent = ScrollSettings.nextDistance(c.scrollDistancePercent, if (grow) 1 else -1)
+    }
+
+    /** Scroll targets: Speed stepper. */
+    fun stepSelectedScrollSpeed(faster: Boolean) {
+        val c = selected?.takeIf { it.action.isScroll } ?: return
+        c.scrollSpeed = ScrollSettings.nextSpeed(c.scrollSpeed, if (faster) 1 else -1)
     }
 
     /**
@@ -286,6 +340,9 @@ class PlacementEditorController(
             landscape = if (isLandscape) placement else c.otherOrientationPlacement,
             keycodes = c.keycodes,
             label = c.label.trim().takeIf { it.isNotBlank() },
+            action = c.action,
+            scrollDistancePercent = c.scrollDistancePercent,
+            scrollSpeed = c.scrollSpeed,
         )
     }
 
@@ -306,6 +363,9 @@ class PlacementEditorController(
             keycodes = keycodes,
             label = label,
             otherOrientationPlacement = other,
+            action = action,
+            scrollDistancePercent = scrollDistancePercent,
+            scrollSpeed = scrollSpeed,
         )
     }
 
