@@ -75,6 +75,18 @@ class PointerMath {
         /** Speed 5 crosses about one screen width per second at a full push. */
         const val SCREEN_WIDTHS_PER_SECOND_PER_LEVEL = 0.2f
 
+        /**
+         * Turns a stick position for the "Up direction" setting: [quarterTurns] 1 means pushing the
+         * stick right moves the pointer up (and pushing it up moves the pointer left), and so on.
+         * Screen coordinates: y grows downward.
+         */
+        fun turnStick(x: Float, y: Float, quarterTurns: Int): Pair<Float, Float> = when (Math.floorMod(quarterTurns, 4)) {
+            1 -> y to -x
+            2 -> -x to -y
+            3 -> -y to x
+            else -> x to y
+        }
+
         /** Stick distance from center (0..~1.4) to push amount 0..1, after the round dead zone. */
         fun pushAmount(magnitude: Float): Float {
             if (magnitude <= INNER_DEAD_ZONE) return 0f

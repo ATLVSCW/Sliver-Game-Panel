@@ -45,8 +45,10 @@ class EditorCircle(
     val mouseRightClick: Set<Int> = emptySet(),
     val mouseBack: Set<Int> = emptySet(),
     mouseSpeed: Int = MouseSettings.DEFAULT_SPEED,
+    mouseUpDirection: Int = 0,
 ) {
     var mouseSpeed by mutableStateOf(mouseSpeed)
+    var mouseUpDirection by mutableStateOf(mouseUpDirection)
     var scrollDistancePercent by mutableStateOf(scrollDistancePercent)
     var scrollSpeed by mutableStateOf(scrollSpeed)
     var centerXPx by mutableStateOf(centerXPx)
@@ -447,6 +449,12 @@ class PlacementEditorController(
         c.mouseSpeed = MouseSettings.nextSpeed(c.mouseSpeed, if (faster) 1 else -1)
     }
 
+    /** Mouse target: "Up direction" turn button, a quarter turn clockwise each tap. */
+    fun turnSelectedMouseUp() {
+        val c = selected?.takeIf { it.action == TargetAction.MOUSE } ?: return
+        c.mouseUpDirection = (c.mouseUpDirection + 1) % 4
+    }
+
     /** Scroll targets: Speed stepper. */
     fun stepSelectedScrollSpeed(faster: Boolean) {
         val c = selected?.takeIf { it.action.isScroll } ?: return
@@ -501,6 +509,7 @@ class PlacementEditorController(
             mouseRightClick = c.mouseRightClick,
             mouseBack = c.mouseBack,
             mouseSpeed = c.mouseSpeed,
+            mouseUpDirection = c.mouseUpDirection,
         )
     }
 
@@ -529,6 +538,7 @@ class PlacementEditorController(
             mouseRightClick = mouseRightClick,
             mouseBack = mouseBack,
             mouseSpeed = mouseSpeed,
+            mouseUpDirection = mouseUpDirection,
         )
     }
 

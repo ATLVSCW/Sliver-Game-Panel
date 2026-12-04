@@ -165,7 +165,8 @@ class MouseController(
             val dt = if (lastFrameNanos == 0L) 0f else (frameTimeNanos - lastFrameNanos) / 1_000_000_000f
             lastFrameNanos = frameTimeNanos
             val (w, h) = screenSize()
-            val step = math.step(stickX, stickY, dt, w, t.mouseSpeed)
+            val (sx, sy) = PointerMath.turnStick(stickX, stickY, t.mouseUpDirection)
+            val step = math.step(sx, sy, dt, w, t.mouseSpeed)
             if (step.dxPx == 0f && step.dyPx == 0f && dt > 0f) {
                 frameLoopRunning = false
                 math.reset()

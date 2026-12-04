@@ -50,4 +50,18 @@ class PointerMathTest {
         val s = PointerMath().step(0f, -1f, 0.016f, w, 5)
         assertTrue(s.dyPx < 0f)
     }
+
+    private fun assertTurn(expectX: Float, expectY: Float, got: Pair<Float, Float>) {
+        assertEquals(expectX, got.first, 0.0001f)
+        assertEquals(expectY, got.second, 0.0001f)
+    }
+
+    @Test
+    fun upDirectionRight_pushRightMovesUp_pushUpMovesLeft() {
+        assertTurn(0f, -1f, PointerMath.turnStick(1f, 0f, 1))
+        assertTurn(-1f, 0f, PointerMath.turnStick(0f, -1f, 1))
+        assertTurn(1f, 0f, PointerMath.turnStick(1f, 0f, 0))
+        assertTurn(-1f, 0f, PointerMath.turnStick(1f, 0f, 2))
+        assertTurn(0f, 1f, PointerMath.turnStick(1f, 0f, 3))
+    }
 }
