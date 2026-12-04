@@ -1589,4 +1589,20 @@ private class EditorWindowRoot(
         if (controller.isCapturing && controller.onKeyEvent(event)) return true
         return super.dispatchKeyEvent(event)
     }
+
+    /** Stick and D-pad movement, so a direction can be assigned (see [StickKeys]). */
+    private val stickTracker = StickDirectionTracker()
+
+    override fun dispatchGenericMotionEvent(event: android.view.MotionEvent): Boolean {
+        if (controller.isCapturing) {
+            val changes = stickTracker.update(event)
+            if ((event.source and android.view.InputDevice.SOURCE_JOYSTICK) == android.view.InputDevice.SOURCE_JOYSTICK) {
+                changes.forEach { controller.onStickChange(it.code, it.pressed) }
+                return true
+            }
+        } else {
+            stickTracker.reset()
+        }
+        return super.dispatchGenericMotionEvent(event)
+    }
 }

@@ -151,7 +151,7 @@ object BindableKeys {
 
     /** True if [keyCode] can be bound to a circle and consumed during play. */
     fun isBindable(keyCode: Int): Boolean =
-        keyCode in CONTROLLER_KEYCODES || keyCode in KEYBOARD_KEYCODES
+        keyCode in CONTROLLER_KEYCODES || keyCode in KEYBOARD_KEYCODES || keyCode in StickKeys.STICK_CODES
 
     /** True if [keyCode] is one of the keyboard keys (not a controller button or D-pad key). */
     fun isKeyboardKey(keyCode: Int): Boolean = keyCode in KEYBOARD_KEYCODES

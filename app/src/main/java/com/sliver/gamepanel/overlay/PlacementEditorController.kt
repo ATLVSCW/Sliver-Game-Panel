@@ -223,6 +223,9 @@ class PlacementEditorController(
      */
     fun onKeyEvent(event: KeyEvent): Boolean {
         if (!isCapturing) return false
+        // Arrow presses that Android made up from stick or D-pad movement: swallow them. The
+        // movement itself is captured through [onStickChange], so the right direction is assigned.
+        if ((event.flags and KeyEvent.FLAG_FALLBACK) != 0) return true
         val keyCode = event.keyCode
         if (!isBindableKey(keyCode)) return false
         when (event.action) {
@@ -238,6 +241,24 @@ class PlacementEditorController(
             }
         }
         return true
+    }
+
+    /**
+     * A stick or D-pad direction was pushed or let go while capturing (from the editor window's
+     * controller movement). Works like a button press and release, so directions can be combined
+     * with buttons the same way.
+     */
+    fun onStickChange(code: Int, pressed: Boolean) {
+        if (!isCapturing) return
+        if (pressed) {
+            capturePending.add(code)
+            captureDown.add(code)
+        } else {
+            captureDown.remove(code)
+            if (captureDown.isEmpty() && capturePending.isNotEmpty()) {
+                finalizeCapture(capturePending.toSet())
+            }
+        }
     }
 
     private fun finalizeCapture(keycodes: Set<Int>) {
