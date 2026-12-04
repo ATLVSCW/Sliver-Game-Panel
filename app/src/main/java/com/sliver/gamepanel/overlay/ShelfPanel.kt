@@ -40,6 +40,7 @@ import com.sliver.gamepanel.data.model.ShelfSizingMode
 import com.sliver.gamepanel.data.model.ShelfTab
 import com.sliver.gamepanel.data.model.SliverStyle
 import com.sliver.gamepanel.data.model.TemperatureUnit
+import com.sliver.gamepanel.ui.theme.FrostedCornerRadius
 import com.sliver.gamepanel.ui.theme.DrawerDivider
 import com.sliver.gamepanel.ui.theme.DrawerPanel
 import com.sliver.gamepanel.ui.theme.FrostedSurface
@@ -231,7 +232,13 @@ fun ShelfPanel(
         fillTopLeft = DrawerPanel,
         fillBottomRight = DrawerPanel,
     ) {
-        Box(modifier = Modifier.fillMaxSize()) {
+        // Clip the contents to the drawer's rounded shape. The rail paints its own flat fill, so
+        // without this its square corners covered the drawer's rounded corners on that side.
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(RoundedCornerShape(FrostedCornerRadius)),
+        ) {
             // Game-facing hairline seam, matching the mockup's `.drawer::before` spectral divider.
             // Placed on whichever edge faces the game (opposite the dock side) — see doc comment.
             val seamAlignment = when (dockSide) {
