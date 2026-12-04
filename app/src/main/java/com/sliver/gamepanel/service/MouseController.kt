@@ -261,7 +261,7 @@ class MouseController(
         if (sendFinger(down)) {
             fingerStroke = down
             lastFingerSentAt = SystemClock.uptimeMillis()
-            mainHandler.postDelayed(dragStep, DRAG_STEP_MS)
+            mainHandler.postDelayed(dragStep, DOWN_MS + STEP_MARGIN_MS)
         } else {
             fingerDown = false
         }
@@ -455,11 +455,17 @@ class MouseController(
         const val EDGE_FLIP_SWIPE_MS = 250L
         /** First touch of a left click: same length as a tap button's touch. */
         private const val DOWN_MS = 60L
-        /** Each drag step's length, and how often a step is sent while held. */
-        private const val MOVE_MS = 20L
-        private const val DRAG_STEP_MS = 70L
-        /** Never send the next step until the last one has had this long to finish. */
-        private const val MIN_STEP_GAP_MS = 70L
+        /**
+         * Each drag step's length, and how often a step is sent while held. The step fills most of
+         * the gap (40 of every 50 ms) so the finger glides instead of jumping (Build 12 used a
+         * 20 ms move every 70 ms, which felt bumpy). The 10 ms left over makes sure each step has
+         * finished before the next one is sent, which is what keeps clicks working.
+         */
+        private const val MOVE_MS = 40L
+        private const val DRAG_STEP_MS = 50L
+        private const val STEP_MARGIN_MS = 10L
+        /** Never send the lift until the last step (or the first touch) has had time to finish. */
+        private const val MIN_STEP_GAP_MS = DOWN_MS + STEP_MARGIN_MS
 
         /** Where the pointer was last, kept for the life of the app so it starts there next time. */
         private var lastX = -1f
