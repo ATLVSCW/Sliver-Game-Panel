@@ -33,6 +33,7 @@ import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.sliver.gamepanel.data.model.DockSide
 import com.sliver.gamepanel.data.model.ProfilesState
 import com.sliver.gamepanel.data.model.ShelfSizingMode
@@ -365,7 +366,7 @@ private fun ShelfTabBar(selected: ShelfTab, onSelect: (ShelfTab) -> Unit, modifi
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 13.dp)
+            .padding(horizontal = 6.dp)
             .padding(top = 11.dp)
             .clip(RoundedCornerShape(10.dp))
             .background(DrawerDivider.copy(alpha = 0.28f))
@@ -413,7 +414,7 @@ private fun ShelfTabChip(label: String, isSelected: Boolean, onClick: () -> Unit
     ) {
         Text(
             text = label.uppercase(),
-            style = MonoLabel,
+            style = MonoLabel.copy(fontSize = 10.5.sp, lineHeight = 14.sp),
             color = if (isSelected) Color.White else InkFaint,
         )
     }
