@@ -33,6 +33,7 @@ import com.sliver.gamepanel.data.model.SliverStyle
 import com.sliver.gamepanel.data.model.TemperatureUnit
 import com.sliver.gamepanel.ui.theme.DrawerDivider
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import com.sliver.gamepanel.ui.theme.Ink
 import com.sliver.gamepanel.ui.theme.InkFaint
 import com.sliver.gamepanel.ui.theme.MetricHero
@@ -102,6 +103,8 @@ fun ShelfStatsTab(
     tempAlertThresholdCelsius: Float = 45.0f,
     onTempAlertEnabledChange: (Boolean) -> Unit = {},
     onTempAlertThresholdChange: (Float) -> Unit = {},
+    heatAlertThresholdPercent: Float = TempAlertMath.DEFAULT_HEAT_THRESHOLD_PCT,
+    onHeatAlertThresholdChange: (Float) -> Unit = {},
     temperatureUnit: TemperatureUnit = TemperatureUnit.CELSIUS,
     sliverStyle: SliverStyle = SliverStyle.THIN_LINE,
     onSliverStyleChange: (SliverStyle) -> Unit = {},
@@ -131,6 +134,9 @@ fun ShelfStatsTab(
         verticalArrangement = Arrangement.spacedBy(11.dp),
     ) {
         FpsHeroRow(telemetry.fps)
+        if (telemetry.showHeat) {
+            HeatBarRow(telemetry)
+        }
         StatBarRow(
             label = "CPU temp",
             valueText = displayTemp(telemetry.cpuTempC.value),
@@ -166,6 +172,8 @@ fun ShelfStatsTab(
             temperatureUnit = temperatureUnit,
             onEnabledChange = onTempAlertEnabledChange,
             onThresholdChange = onTempAlertThresholdChange,
+            heatThresholdPercent = heatAlertThresholdPercent,
+            onHeatThresholdChange = onHeatAlertThresholdChange,
         )
         DisplaySectionLabel()
         InfoStyleRow(
@@ -314,6 +322,51 @@ private fun FpsHeroRow(fps: TelemetryReading) {
     }
 }
 
+/**
+ * Heat card, shown under FPS only on tablets that block the CPU and GPU temps: "HEAT" on the
+ * left, Android's thermal status label in the middle, the headroom percent on the right, and a bar
+ * that fills at 100% (where heavy slowdown starts). See `telemetry/HeatLevel.kt`.
+ */
+@Composable
+private fun HeatBarRow(telemetry: ShelfTelemetry) {
+    val reading = telemetry.heatPct
+    ShelfCard {
+        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                Text(text = "HEAT", style = StatLabel, color = Ink, fontWeight = FontWeight.Bold)
+                Text(
+                    text = telemetry.heatLabel ?: "n/a",
+                    style = StatCaption,
+                    color = Ink,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 4.dp),
+                )
+                Text(text = formatHeatPercent(reading.value), style = MetricValue, color = Ink)
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(5.dp)
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(DrawerDivider.copy(alpha = 0.45f)),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .fillMaxWidth(heatFraction(reading.value))
+                        .background(reading.band.color()),
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun StatBarRow(
     label: String,
@@ -372,6 +425,8 @@ private fun TempAlertRow(
     temperatureUnit: TemperatureUnit,
     onEnabledChange: (Boolean) -> Unit,
     onThresholdChange: (Float) -> Unit,
+    heatThresholdPercent: Float,
+    onHeatThresholdChange: (Float) -> Unit,
 ) {
     ShelfCard {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -383,7 +438,7 @@ private fun TempAlertRow(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(text = "Temp alert", style = StatLabel, color = Ink, fontWeight = FontWeight.Bold)
                     Text(
-                        text = "Pulse sliver above ${formatTemperature(thresholdCelsius, temperatureUnit, decimals = 0, unitLetter = true)}",
+                        text = "Pulse sliver at ${formatTemperature(thresholdCelsius, temperatureUnit, decimals = 0, unitLetter = true)} or ${heatThresholdPercent.toInt()}% heat",
                         style = StatCaption,
                         color = Ink,
                     )
@@ -391,10 +446,16 @@ private fun TempAlertRow(
                 ShelfSwitch(checked = enabled, onCheckedChange = onEnabledChange)
             }
             if (enabled) {
+                AlertPartLabel("Degrees")
                 TempAlertThresholdStepper(
                     thresholdCelsius = thresholdCelsius,
                     temperatureUnit = temperatureUnit,
                     onThresholdChange = onThresholdChange,
+                )
+                AlertPartLabel("Heat")
+                HeatAlertThresholdStepper(
+                    thresholdPercent = heatThresholdPercent,
+                    onThresholdChange = onHeatThresholdChange,
                 )
             }
         }
@@ -431,6 +492,42 @@ private fun TempAlertThresholdStepper(
         StepperButton(
             symbol = "+",
             onClick = { onThresholdChange(TempAlertMath.nextThresholdCelsius(thresholdCelsius, deltaSteps = 1)) },
+        )
+    }
+}
+
+@Composable
+private fun AlertPartLabel(text: String) {
+    Text(text = text, style = StatCaption, color = Ink, fontWeight = FontWeight.Bold)
+}
+
+/**
+ * The heat part of the temp alert: a +/- stepper for the heat percent. Step math is
+ * [TempAlertMath.nextHeatThresholdPercent], the same pattern as [TempAlertThresholdStepper].
+ */
+@Composable
+private fun HeatAlertThresholdStepper(
+    thresholdPercent: Float,
+    onThresholdChange: (Float) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        StepperButton(
+            symbol = "−",
+            onClick = { onThresholdChange(TempAlertMath.nextHeatThresholdPercent(thresholdPercent, deltaSteps = -1)) },
+        )
+        Text(
+            text = "${thresholdPercent.toInt()}%",
+            style = MetricValue,
+            color = Ink,
+            modifier = Modifier.weight(1f),
+        )
+        StepperButton(
+            symbol = "+",
+            onClick = { onThresholdChange(TempAlertMath.nextHeatThresholdPercent(thresholdPercent, deltaSteps = 1)) },
         )
     }
 }

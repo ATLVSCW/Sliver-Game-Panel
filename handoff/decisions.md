@@ -6,7 +6,14 @@ Newest first. Each entry says what was decided and, where useful, why.
 
 ### Agreed
 
-1. The accessibility service is marked as an accessibility tool (`android:isAccessibilityTool="true"`). Android's Permission controller keeps showing "this app can view and control your screen" reminders, and it skips them for services marked this way. The reminder's notifications can't be turned off in Settings, and blocking them with ADB is unreliable. The flag does not change what the app can do. Google Play allows it only for real accessibility apps; this app is not distributed on Play. If it is ever published there, review this decision.
+1. Heat reading for tablets that block the chip temperature files (for example the MediaTek Galaxy Tab S10, where the CPU and GPU temps read "n/a"). It uses Android's own thermal status and thermal headroom, which any app can read without root, Shizuku, or ADB. The existing CPU, GPU, battery, and RAM readings are not changed.
+   1. A "HEAT" row sits right under FPS on the rail (shows a percent) and on the Stats tab (HEAT, status label, percent, and a bar). It shows only when the CPU and GPU temps can't be read.
+   2. The percent is thermal headroom times 100. 100% is where heavy slowdown (Android's Severe level) starts, and it can go above 100%. 0% is not a temperature. It mostly follows the skin temperature, not the chip.
+   3. Android's seven status levels are shown with plain labels: None = "Normal", Light = "Light slowdown", Moderate = "Some slowdown", Severe = "Heavy slowdown", Critical = "Max slowdown", Emergency = "Shutting parts off", Shutdown = "Shutting down".
+   4. Bar color uses the tablet's own percent lines for each level (Android 15 and up): amber from "Some slowdown", rose from "Heavy slowdown". Backup lines when the tablet gives none: 60, 80, 100, 120, 140, 160%. Only 100% is fixed by Android.
+   5. The temp alert has two parts on every tablet, sharing one switch: degrees (as before) and heat percent (default 100%, 50 to 150%, steps of 10). Either one pulses the sliver.
+   6. Turned down for now: Shizuku or ADB access for exact chip degrees, since the app works without root, Shizuku, or ADB.
+2. The accessibility service is marked as an accessibility tool (`android:isAccessibilityTool="true"`). Android's Permission controller keeps showing "this app can view and control your screen" reminders, and it skips them for services marked this way. The reminder's notifications can't be turned off in Settings, and blocking them with ADB is unreliable. The flag does not change what the app can do. Google Play allows it only for real accessibility apps; this app is not distributed on Play. If it is ever published there, review this decision.
 
 ## 2026-12-02
 

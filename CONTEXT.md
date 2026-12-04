@@ -36,7 +36,9 @@ HTML mockups were retired from the repo on 2026-12-02.
   sliver's edge. "Shelf" and "drawer" are used interchangeably. Holds the telemetry rail, header,
   tabs, and controls.
 - **Telemetry rail** — the vertical strip down the drawer's game-facing (left) edge showing the
-  at-a-glance metrics (FPS, CPU/GPU/battery temp, RAM %). Always visible while the drawer is open
+  at-a-glance metrics (FPS, CPU/GPU/battery temp, RAM %). On tablets that block the CPU and GPU
+  temps, a **Heat** row (Android's thermal headroom as a percent, plus its thermal status label on
+  the Stats tab) is added right under FPS. Always visible while the drawer is open
   regardless of active tab. Every metric — RAM % included — renders as a horizontal micro-bar;
   RAM sits directly under battery temp (the old RAM ring/dial was retired,
   `specs/feedback-round-2/spec.md`). The **Stats tab** is the full labeled-bar version of the same
@@ -66,7 +68,8 @@ HTML mockups were retired from the repo on 2026-12-02.
 - **FPS estimate** — a display-smoothness estimate via `Choreographer` frame callbacks in the
   overlay's own window. NOT the emulator's true internal framerate (unavailable unprivileged).
   Always labeled honestly as an estimate.
-- Telemetry rail/Stats tab show **CPU/GPU/battery temp** and **RAM %** only. CPU load % is
+- Telemetry rail/Stats tab show **CPU/GPU/battery temp** and **RAM %**, plus **Heat** only on
+  tablets that block the chip temps (see `telemetry/HeatLevel.kt`). CPU load % is
   **retired** (`specs/sliver-toggle-revamp/spec.md`: didn't render correctly and wasn't wanted
   even if fixed).
 

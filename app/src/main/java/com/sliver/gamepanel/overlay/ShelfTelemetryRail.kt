@@ -29,6 +29,7 @@ import com.sliver.gamepanel.ui.theme.metricBandFor
 import com.sliver.gamepanel.ui.theme.MonoLabel
 import com.sliver.gamepanel.ui.theme.color
 import com.sliver.gamepanel.telemetry.TelemetrySnapshot
+import kotlin.math.roundToInt
 
 /**
  * Width of the telemetry rail, matching the mockups' `.rail{width:74px}`. Treated the same way as
@@ -99,6 +100,12 @@ data class ShelfTelemetry(
     val ramUsedPct: TelemetryReading,
     val ramUsedGb: Float,
     val ramTotalGb: Float,
+    /** Android's thermal headroom as a percent, banded by this tablet's own percent lines. */
+    val heatPct: TelemetryReading = TelemetryReading(null, MetricBand.Normal),
+    /** Plain label for Android's thermal status, for example "Normal". Null if unavailable. */
+    val heatLabel: String? = null,
+    /** True when the CPU and GPU temps cannot be read; the Heat row shows only then. */
+    val showHeat: Boolean = false,
 ) {
     companion object {
         /** All-zero/n-a telemetry shown before the first live sample has arrived. */
@@ -142,7 +149,22 @@ fun shelfTelemetryFrom(
     ramUsedPct = telemetryReadingFor(snapshot.ramPercent, MetricThresholds.LOAD_ELEVATED_AT_PCT, MetricThresholds.LOAD_CRITICAL_AT_PCT),
     ramUsedGb = snapshot.ramUsedBytes / BYTES_PER_GB,
     ramTotalGb = snapshot.ramTotalBytes / BYTES_PER_GB,
+    // Amber from where "Some slowdown" starts on this tablet, rose from where "Heavy slowdown" starts.
+    heatPct = telemetryReadingFor(
+        snapshot.heatPercent,
+        snapshot.heatStartPercents.getOrElse(1) { 80f },
+        snapshot.heatStartPercents.getOrElse(2) { 100f },
+    ),
+    heatLabel = snapshot.heatLabel,
+    showHeat = snapshot.chipTempsBlocked,
 )
+
+/** Heat percent for display: "42%", or "n/a" when unavailable. */
+internal fun formatHeatPercent(percent: Float?): String =
+    if (percent == null) "n/a" else "${percent.roundToInt()}%"
+
+/** Heat bar fill: 100% (heavy slowdown) fills the bar. */
+internal fun heatFraction(percent: Float?): Float = if (percent == null) 0f else (percent / 100f).coerceIn(0f, 1f)
 
 /**
  * The persistent vertical telemetry rail (task 10 layout; task 13 wires live data) — CONTEXT.md's
@@ -186,6 +208,14 @@ fun ShelfTelemetryRail(
             reading = telemetry.fps,
             fraction = fpsFraction(telemetry.fps.value),
         )
+        if (telemetry.showHeat) {
+            RailMicroBarCell(
+                label = "HEAT",
+                valueText = formatHeatPercent(telemetry.heatPct.value),
+                reading = telemetry.heatPct,
+                fraction = heatFraction(telemetry.heatPct.value),
+            )
+        }
         RailDivider()
         RailMicroBarCell(
             label = "CPU",

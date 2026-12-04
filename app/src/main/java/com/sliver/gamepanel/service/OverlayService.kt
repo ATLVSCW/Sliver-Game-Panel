@@ -442,6 +442,8 @@ class OverlayService : Service() {
                         cpuTempCelsius = snapshot.cpuTempCelsius,
                         gpuTempCelsius = snapshot.gpuTempCelsius,
                         batteryTempCelsius = snapshot.batteryTempCelsius,
+                        heatPercent = snapshot.heatPercent,
+                        heatThresholdPercent = liveSettings.heatAlertThresholdPercent,
                     )
                     SliverCollapsed(
                         dockSide = currentDockSide,
@@ -750,6 +752,13 @@ class OverlayService : Service() {
     private fun onTempAlertEnabledChanged(enabled: Boolean) {
         serviceScope?.launch {
             settingsRepository.updateSettings { it.copy(tempAlertEnabled = enabled) }
+        }
+    }
+
+    /** User tapped the temp alert's heat stepper: persist the new heat percent. */
+    private fun onHeatAlertThresholdChanged(percent: Float) {
+        serviceScope?.launch {
+            settingsRepository.updateSettings { it.copy(heatAlertThresholdPercent = percent) }
         }
     }
 
@@ -1251,6 +1260,8 @@ class OverlayService : Service() {
                         tempAlertThresholdCelsius = liveSettings.tempAlertThresholdCelsius,
                         onTempAlertEnabledChange = { enabled -> onTempAlertEnabledChanged(enabled) },
                         onTempAlertThresholdChange = { threshold -> onTempAlertThresholdChanged(threshold) },
+                        heatAlertThresholdPercent = liveSettings.heatAlertThresholdPercent,
+                        onHeatAlertThresholdChange = { percent -> onHeatAlertThresholdChanged(percent) },
                         temperatureUnit = liveSettings.temperatureUnit,
                         isLandscape = isLandscapeForShelf,
                         profilesState = liveProfilesState,

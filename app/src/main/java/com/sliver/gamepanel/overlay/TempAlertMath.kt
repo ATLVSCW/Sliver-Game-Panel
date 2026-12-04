@@ -39,6 +39,12 @@ object TempAlertMath {
     /** Step size per stepper tap, matching the mockup's round-number style ("Pulse sliver above 65 °C"). */
     const val THRESHOLD_STEP_C = 5.0f
 
+    /** Heat part of the alert: default, bounds, and step, in heat percent (100 = heavy slowdown). */
+    const val DEFAULT_HEAT_THRESHOLD_PCT = 100.0f
+    const val MIN_HEAT_THRESHOLD_PCT = 50.0f
+    const val MAX_HEAT_THRESHOLD_PCT = 150.0f
+    const val HEAT_THRESHOLD_STEP_PCT = 10.0f
+
     /**
      * Whether the collapsed sliver should be pulsing right now, given the current [enabled] flag,
      * [thresholdCelsius] setting, and the latest available temp readings. See the class doc comment
@@ -60,12 +66,22 @@ object TempAlertMath {
         cpuTempCelsius: Float?,
         gpuTempCelsius: Float?,
         batteryTempCelsius: Float?,
+        heatPercent: Float? = null,
+        heatThresholdPercent: Float = DEFAULT_HEAT_THRESHOLD_PCT,
     ): Boolean {
         if (!enabled) return false
+        // Heat part: pulse when Android's heat percent reaches its own threshold. Null (not
+        // supported on this tablet) never triggers.
+        if (heatPercent != null && heatPercent >= heatThresholdPercent) return true
         val hottest = listOfNotNull(cpuTempCelsius, gpuTempCelsius, batteryTempCelsius).maxOrNull()
             ?: return false
         return hottest >= thresholdCelsius
     }
+
+    /** Next heat threshold after [deltaSteps] stepper taps, clamped to the heat bounds. */
+    fun nextHeatThresholdPercent(currentPercent: Float, deltaSteps: Int): Float =
+        (currentPercent + deltaSteps * HEAT_THRESHOLD_STEP_PCT)
+            .coerceIn(MIN_HEAT_THRESHOLD_PCT, MAX_HEAT_THRESHOLD_PCT)
 
     /**
      * Next threshold value after tapping the Stats tab's temp-alert stepper [deltaSteps] times
