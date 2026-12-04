@@ -313,7 +313,7 @@ private fun ProfileSelectorCard(
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(ShelfButtonFill)
+                    // No fill: same gray as the card, with just the outline.
                     .border(1.dp, DrawerDivider, RoundedCornerShape(10.dp))
                     .shelfTappable { onSwitchClick() }
                     .padding(horizontal = 12.dp),
@@ -329,8 +329,9 @@ private fun ProfileSelectorCard(
                     .fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                ShelfButton(text = "Rename", onClick = onRenameClick, modifier = Modifier.weight(1f))
-                ShelfButton(text = "+ New", onClick = onNewProfileClick, modifier = Modifier.weight(1f))
+                // No fill: same gray as the card, with just the outline.
+                ShelfButton(text = "Rename", onClick = onRenameClick, modifier = Modifier.weight(1f), filled = false)
+                ShelfButton(text = "+ New", onClick = onNewProfileClick, modifier = Modifier.weight(1f), filled = false)
             }
             // Delete sits on its own line, set apart and in a quiet grey, so it is hard to hit by
             // accident. It still asks before deleting (DeleteProfileDialog).
