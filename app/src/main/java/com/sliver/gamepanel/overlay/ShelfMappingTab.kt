@@ -50,7 +50,25 @@ import com.sliver.gamepanel.ui.theme.SansBody
 import com.sliver.gamepanel.ui.theme.SansSmall
 import com.sliver.gamepanel.ui.theme.Seam
 import com.sliver.gamepanel.ui.theme.Spectral
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.sp
+import com.sliver.gamepanel.ui.theme.VioletRich
 import kotlinx.coroutines.delay
+
+// Text sizes for this tab, larger than the drawer's compact styles so text is easy to read and
+// buttons are easy to hit.
+private val TabLabel = MonoLabel.copy(fontSize = 11.sp, lineHeight = 14.sp)
+private val TabBody = SansBody.copy(fontSize = 14.sp, lineHeight = 19.sp)
+private val TabSmall = SansSmall.copy(fontSize = 11.5.sp, lineHeight = 15.sp)
+private val TabCaption = MonoCaption.copy(fontSize = 10.5.sp, lineHeight = 14.sp)
+private val TabButtonText = SansBody.copy(fontSize = 14.sp, lineHeight = 18.sp)
+
+/** Fill for plain buttons in this tab, a little lighter than the card behind them. */
+private val ShelfButtonFill = Color(0xFFD6D8E2)
 
 /**
  * The Mapping tab's real body (task P2), replacing task 10's `ShelfMappingPlaceholder` (which was
@@ -232,10 +250,10 @@ private fun MappingToggleRow(enabled: Boolean, onEnabledChange: (Boolean) -> Uni
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text(text = "Mapping", style = MonoLabel, color = Ink)
+                Text(text = "Mapping", style = TabLabel, color = Ink)
                 Text(
-                    text = "Enable the active profile's mappings",
-                    style = SansSmall,
+                    text = "Turn the profile's buttons on",
+                    style = TabSmall,
                     color = InkFaint,
                 )
             }
@@ -254,15 +272,17 @@ private fun MappingToggleRow(enabled: Boolean, onEnabledChange: (Boolean) -> Uni
 private fun KeyAdapterButton(onClick: () -> Unit) {
     ShelfCard(modifier = Modifier.shelfTappable { onClick() }) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 40.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column {
-                Text(text = "Key adapter", style = SansBody, color = Ink)
-                Text(text = "Place mapped targets on screen", style = SansSmall, color = InkFaint)
+                Text(text = "Key adapter", style = TabBody, color = Ink)
+                Text(text = "Place buttons on screen", style = TabSmall, color = InkFaint)
             }
-            Text(text = "›", style = SansBody, color = Spectral)
+            Text(text = "›", style = TabBody.copy(fontSize = 22.sp, lineHeight = 24.sp), color = Spectral)
         }
     }
 }
@@ -283,26 +303,51 @@ private fun ProfileSelectorCard(
     onDeleteClick: () -> Unit,
 ) {
     ShelfCard {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(text = "Profile", style = MonoLabel, color = InkFaint)
+        Column {
+            Text(text = "Profile", style = TabLabel, color = InkFaint)
+            // Full-width picker: tap to switch profiles.
             Row(
                 modifier = Modifier
+                    .padding(top = 8.dp)
                     .fillMaxWidth()
-                    .shelfTappable { onSwitchClick() },
+                    .heightIn(min = 48.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(ShelfButtonFill)
+                    .border(1.dp, DrawerDivider, RoundedCornerShape(10.dp))
+                    .shelfTappable { onSwitchClick() }
+                    .padding(horizontal = 12.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(text = activeProfileName, style = SansBody, color = Ink)
-                Text(text = "▾", style = SansBody, color = InkFaint)
+                Text(text = activeProfileName, style = TabBody, color = Ink, modifier = Modifier.weight(1f))
+                Text(text = "▾", style = TabBody, color = InkFaint)
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                TextActionLabel(text = "Rename", onClick = onRenameClick)
-                TextActionLabel(text = "+ New profile", onClick = onNewProfileClick)
-                // Shown only when the active profile is deletable (ProfileDeletion.canDelete):
-                // hidden for the last remaining profile (there must always be at least one).
-                if (canDelete) {
-                    TextActionLabel(text = "Delete", onClick = onDeleteClick)
-                }
+            Row(
+                modifier = Modifier
+                    .padding(top = 10.dp)
+                    .fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ShelfButton(text = "Rename", onClick = onRenameClick, modifier = Modifier.weight(1f))
+                ShelfButton(text = "+ New", onClick = onNewProfileClick, modifier = Modifier.weight(1f))
+            }
+            // Delete sits on its own line, set apart and in a quiet grey, so it is hard to hit by
+            // accident. It still asks before deleting (DeleteProfileDialog).
+            if (canDelete) {
+                Box(
+                    modifier = Modifier
+                        .padding(vertical = 12.dp)
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(DrawerDivider.copy(alpha = 0.5f)),
+                )
+                ShelfButton(
+                    text = "Delete profile",
+                    onClick = onDeleteClick,
+                    modifier = Modifier.fillMaxWidth(),
+                    textColor = InkFaint,
+                    filled = false,
+                )
             }
         }
     }
@@ -322,26 +367,53 @@ private fun DeleteProfileDialog(
 ) {
     ShelfModal(onDismiss = onDismiss) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(text = "Delete profile", style = SansBody, color = Ink)
+            Text(text = "Delete profile?", style = TabBody, color = Ink)
             Text(
-                text = "Delete profile '$profileName'? This can't be undone.",
-                style = SansSmall,
+                text = "\"$profileName\" and its buttons will be deleted. This can't be undone.",
+                style = TabSmall,
                 color = InkFaint,
             )
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(18.dp, Alignment.End),
-                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .padding(top = 4.dp)
+                    .fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                TextActionLabel(text = "Cancel", onClick = onDismiss)
-                Text(
+                ShelfButton(text = "Cancel", onClick = onDismiss, modifier = Modifier.weight(1f))
+                ShelfButton(
                     text = "Delete",
-                    style = SansSmall,
-                    color = Spectral,
-                    modifier = Modifier.shelfTappable { onConfirm() },
+                    onClick = onConfirm,
+                    modifier = Modifier.weight(1f),
+                    textColor = InkFaint,
                 )
             }
         }
+    }
+}
+
+/**
+ * A plain, full-size button (at least 44 dp tall) for this tab and its pop-ups. [filled] false
+ * leaves just the outline, used for the quiet "Delete profile" button.
+ */
+@Composable
+private fun ShelfButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    textColor: Color = VioletRich,
+    filled: Boolean = true,
+) {
+    Box(
+        modifier = modifier
+            .heightIn(min = 44.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .then(if (filled) Modifier.background(ShelfButtonFill) else Modifier)
+            .border(1.dp, DrawerDivider, RoundedCornerShape(10.dp))
+            .shelfTappable { onClick() }
+            .padding(horizontal = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text = text, style = TabButtonText, color = textColor)
     }
 }
 
@@ -349,7 +421,7 @@ private fun DeleteProfileDialog(
 private fun TextActionLabel(text: String, onClick: () -> Unit) {
     Text(
         text = text,
-        style = SansSmall,
+        style = TabSmall,
         color = Spectral,
         modifier = Modifier.shelfTappable { onClick() },
     )
@@ -380,11 +452,11 @@ private fun TextActionLabel(text: String, onClick: () -> Unit) {
 private fun TargetsListCard(targets: List<Target>, isLandscape: Boolean) {
     ShelfCard {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(text = "Targets", style = MonoLabel, color = InkFaint)
+            Text(text = "Targets", style = TabLabel, color = InkFaint)
             if (targets.isEmpty()) {
                 Text(
                     text = "No targets yet. Use Key adapter to add one.",
-                    style = SansSmall,
+                    style = TabSmall,
                     color = InkFaint,
                 )
             } else {
@@ -419,7 +491,7 @@ private fun TargetRow(target: Target, isLandscape: Boolean) {
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(
             text = target.label?.takeIf { it.isNotBlank() } ?: "(unlabeled)",
-            style = SansSmall,
+            style = TabBody,
             color = if (isSuspended) InkFaint else Ink,
         )
         if (isSuspended) {
@@ -429,7 +501,7 @@ private fun TargetRow(target: Target, isLandscape: Boolean) {
                 } else {
                     "Suspended — needs a portrait placement. Remap for this orientation."
                 },
-                style = MonoCaption,
+                style = TabCaption,
                 color = Amber,
             )
         }
@@ -455,7 +527,7 @@ private fun SwitchProfileDialog(
 ) {
     ShelfModal(onDismiss = onDismiss) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(text = "Switch profile", style = SansBody, color = Ink)
+            Text(text = "Switch profile", style = TabBody, color = Ink)
             LazyColumn(
                 modifier = Modifier.height(240.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -465,23 +537,20 @@ private fun SwitchProfileDialog(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .then(if (isActive) Modifier.background(ShelfButtonFill) else Modifier)
                             .shelfTappable(enabled = !isActive) { onPick(profile.id) }
-                            .padding(vertical = 10.dp, horizontal = 4.dp),
+                            .padding(horizontal = 10.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(text = profile.name, style = SansBody, color = Ink)
+                        Text(text = profile.name, style = TabBody, color = Ink)
                         if (isActive) {
-                            Text(text = "active", style = SansSmall, color = InkFaint)
+                            Text(text = "active", style = TabSmall, color = InkFaint)
                         }
                     }
                 }
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-            ) {
-                TextActionLabel(text = "Close", onClick = onDismiss)
             }
         }
     }
@@ -541,7 +610,7 @@ private fun NamePromptDialog(
     // inline error line while the current input is non-empty but invalid.
     ShelfModal(onDismiss = onDismiss) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(text = title, style = SansBody, color = Ink)
+            Text(text = title, style = TabBody, color = Ink)
             OutlinedTextField(
                 value = text,
                 onValueChange = { text = it },
@@ -559,7 +628,7 @@ private fun NamePromptDialog(
             if (!isValid && text.isNotEmpty()) {
                 Text(
                     text = "Enter a name that isn't blank or already in use.",
-                    style = SansSmall,
+                    style = TabSmall,
                     color = InkFaint,
                 )
             }
@@ -571,7 +640,7 @@ private fun NamePromptDialog(
                 TextActionLabel(text = "Cancel", onClick = onDismiss)
                 Text(
                     text = confirmLabel,
-                    style = SansSmall,
+                    style = TabSmall,
                     color = if (isValid) Spectral else InkFaint,
                     modifier = Modifier.shelfTappable(enabled = isValid) { onConfirm(text) },
                 )

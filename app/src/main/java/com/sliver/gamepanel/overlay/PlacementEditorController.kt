@@ -103,6 +103,17 @@ class PlacementEditorController(
         private set
     private var toolbarInitialized = false
 
+    /**
+     * Live top-left position in px of the movable delete/label box (the "Drag here to delete" area
+     * plus the selected circle's label field), finger-draggable by its own handle, so it can be
+     * moved off any spot where a circle needs to go.
+     */
+    var deleteBoxXPx: Float by mutableStateOf(0f)
+        private set
+    var deleteBoxYPx: Float by mutableStateOf(0f)
+        private set
+    private var deleteBoxInitialized = false
+
     // Keycodes seen down since the current capture began (for combos), and the subset still held.
     private val capturePending = linkedSetOf<Int>()
     private val captureDown = linkedSetOf<Int>()
@@ -129,6 +140,21 @@ class PlacementEditorController(
     fun onToolbarDrag(deltaXPx: Float, deltaYPx: Float, toolbarWidthPx: Float, toolbarHeightPx: Float) {
         toolbarXPx = PlacementEditorMath.clampToolbarOffset(toolbarXPx + deltaXPx, toolbarWidthPx, screenWidthPx)
         toolbarYPx = PlacementEditorMath.clampToolbarOffset(toolbarYPx + deltaYPx, toolbarHeightPx, screenHeightPx)
+    }
+
+    /** Positions the delete/label box the first time its measured size is known (top-center). */
+    fun initDeleteBoxPosition(boxWidthPx: Float, boxHeightPx: Float, topMarginPx: Float) {
+        if (deleteBoxInitialized) return
+        deleteBoxInitialized = true
+        deleteBoxXPx = PlacementEditorMath.clampToolbarOffset(
+            (screenWidthPx - boxWidthPx) / 2f, boxWidthPx, screenWidthPx,
+        )
+        deleteBoxYPx = PlacementEditorMath.clampToolbarOffset(topMarginPx, boxHeightPx, screenHeightPx)
+    }
+
+    fun onDeleteBoxDrag(deltaXPx: Float, deltaYPx: Float, boxWidthPx: Float, boxHeightPx: Float) {
+        deleteBoxXPx = PlacementEditorMath.clampToolbarOffset(deleteBoxXPx + deltaXPx, boxWidthPx, screenWidthPx)
+        deleteBoxYPx = PlacementEditorMath.clampToolbarOffset(deleteBoxYPx + deltaYPx, boxHeightPx, screenHeightPx)
     }
 
     /** Add-button tapped: begin listening for the next physical button/combo. */
