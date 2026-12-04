@@ -462,7 +462,14 @@ class SliverAccessibilityService : AccessibilityService() {
         }
     }
 
-    /** One swipe plus its end pause. Starts the next one only if the button is still held. */
+    /**
+     * One plain swipe (finger down, slow straight move, finger up) through the button's spot. When
+     * it finishes, the next one starts only if the button is still held.
+     *
+     * This is the simplest gesture Android supports, with no held or continued strokes, so it works
+     * the same in every app. Build 7 used a held stroke followed by a still pause, and the scroll
+     * buttons did nothing on device.
+     */
     private fun runScrollChunk(target: Target, xPx: Float, yPx: Float, screenHeightPx: Float) {
         val line = ScrollGestureMath.swipeLine(
             action = target.action,
@@ -475,28 +482,15 @@ class SliverAccessibilityService : AccessibilityService() {
             moveTo(xPx, line.startYPx)
             lineTo(xPx, line.endYPx)
         }
-        val swipe = GestureDescription.StrokeDescription(swipePath, 0L, line.durationMs, true)
-        val swipeStarted = dispatchGesture(
+        val swipe = GestureDescription.StrokeDescription(swipePath, 0L, line.durationMs)
+        val started = dispatchGesture(
             GestureDescription.Builder().addStroke(swipe).build(),
             object : AccessibilityService.GestureResultCallback() {
                 override fun onCompleted(gestureDescription: GestureDescription?) {
-                    // Finger stays down, still, at the end point, then lifts: the page stops there.
-                    val pause = swipe.continueStroke(pathAt(xPx, line.endYPx), 0L, ScrollGestureMath.END_PAUSE_MS, false)
-                    val pauseStarted = dispatchGesture(
-                        GestureDescription.Builder().addStroke(pause).build(),
-                        object : AccessibilityService.GestureResultCallback() {
-                            override fun onCompleted(gestureDescription: GestureDescription?) {
-                                val keepGoing = target.id in heldScrollTargets &&
-                                    scrollChainTargetId == target.id &&
-                                    SystemClock.uptimeMillis() - scrollChainStartedAtMs < MAX_HOLD_MS
-                                if (keepGoing) runScrollChunk(target, xPx, yPx, screenHeightPx) else endScroll()
-                            }
-
-                            override fun onCancelled(gestureDescription: GestureDescription?) = endScroll()
-                        },
-                        mainHandler,
-                    )
-                    if (!pauseStarted) endScroll()
+                    val keepGoing = target.id in heldScrollTargets &&
+                        scrollChainTargetId == target.id &&
+                        SystemClock.uptimeMillis() - scrollChainStartedAtMs < MAX_HOLD_MS
+                    if (keepGoing) runScrollChunk(target, xPx, yPx, screenHeightPx) else endScroll()
                 }
 
                 // Another gesture (for example a tap button) took over the screen: stop scrolling.
@@ -504,7 +498,7 @@ class SliverAccessibilityService : AccessibilityService() {
             },
             mainHandler,
         )
-        if (!swipeStarted) {
+        if (!started) {
             Log.w(TAG, "Scroll dispatchGesture returned false for target=${target.id}")
             endScroll()
         }

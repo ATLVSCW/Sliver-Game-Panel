@@ -7,17 +7,13 @@ import com.sliver.gamepanel.data.model.TargetAction
  * Pure math for special scroll buttons: where the finger swipe starts and ends, and how long it
  * takes. Kept free of Android classes so it can be unit-tested on the JVM.
  *
- * A scroll is a slow, straight, vertical swipe through the button's spot, followed by a short pause
- * with the finger still down (see [END_PAUSE_MS]). The pause makes the app see the finger stop
- * before it lifts, so the page does not keep sliding (fling) after the swipe.
+ * A scroll is a slow, straight, vertical swipe through the button's spot. Because it is slow, the
+ * page only drifts a little after the finger lifts.
  *
  * "Scroll down" moves further down the page, so the finger moves up the screen. "Scroll up" is the
  * reverse.
  */
 object ScrollGestureMath {
-
-    /** How long the finger stays still at the end of each swipe, so the page stops instead of flinging. */
-    const val END_PAUSE_MS = 120L
 
     /** Shortest swipe time, so even the fastest speed is a swipe and not a flick. */
     const val MIN_SWIPE_MS = 120L

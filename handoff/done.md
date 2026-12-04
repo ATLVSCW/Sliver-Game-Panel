@@ -2,6 +2,10 @@
 
 Newest first.
 
+## 2026-12-04
+
+1. Scroll buttons: changed each scroll to one plain swipe (no held stroke or end pause), since Build 7's version did nothing on device. Slow swipes only drift a little after lifting. Not yet built.
+
 ## 2026-12-03
 
 1. Special scroll buttons. Targets now have an action (`TargetAction`: tap, scroll up, scroll down) plus `scrollDistancePercent` and `scrollSpeed`; older saved targets load as taps. Button-placing screen: new "+ Special" toolbar button (same height and color as "+ Add", narrower; "+ Add" and "Done" are now at least 96dp wide) opens a pick list (Scroll screen up, Scroll screen down); after picking, the next pressed button is assigned and "+ Add" goes back to normal. Scroll circles show a drawn arrow unless labeled. With a scroll circle selected, the movable box shows Size and Label as before, then Distance (5 to 90% of the screen, steps of 5, default 25%) and Speed (1 to 5, default 3) at the bottom. During play, a press does one slow vertical swipe through the circle's spot, then a short still pause so the page stops without flinging; holding repeats swipes until release (60 s safety stop). New `service/ScrollGestureMath.kt` with unit tests. Built as Build 7 (tag `build-7`, test pre-release); not yet tested on a device.
