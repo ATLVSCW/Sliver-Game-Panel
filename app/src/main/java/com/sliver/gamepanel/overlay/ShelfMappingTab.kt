@@ -33,6 +33,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.sliver.gamepanel.data.model.Profile
 import com.sliver.gamepanel.data.model.ProfileDeletion
@@ -250,11 +251,11 @@ private fun MappingToggleRow(enabled: Boolean, onEnabledChange: (Boolean) -> Uni
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text(text = "Mapping", style = TabLabel, color = Ink)
+                Text(text = "Mapping", style = TabLabel, color = Ink, fontWeight = FontWeight.Bold)
                 Text(
                     text = "Turn the profile's buttons on",
                     style = TabSmall,
-                    color = InkFaint,
+                    color = Ink,
                 )
             }
             ShelfSwitch(checked = enabled, onCheckedChange = onEnabledChange)
@@ -279,8 +280,8 @@ private fun KeyAdapterButton(onClick: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column {
-                Text(text = "Key adapter", style = TabBody, color = Ink)
-                Text(text = "Place buttons on screen", style = TabSmall, color = InkFaint)
+                Text(text = "Key adapter", style = TabBody, color = Ink, fontWeight = FontWeight.Bold)
+                Text(text = "Place buttons on screen", style = TabSmall, color = Ink)
             }
             Text(text = "›", style = TabBody.copy(fontSize = 22.sp, lineHeight = 24.sp), color = Spectral)
         }
@@ -304,7 +305,7 @@ private fun ProfileSelectorCard(
 ) {
     ShelfCard {
         Column {
-            Text(text = "Profile", style = TabLabel, color = InkFaint)
+            Text(text = "Profile", style = TabLabel, color = Ink, fontWeight = FontWeight.Bold)
             // Full-width picker: tap to switch profiles.
             Row(
                 modifier = Modifier
@@ -320,7 +321,7 @@ private fun ProfileSelectorCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(text = activeProfileName, style = TabBody, color = Ink, modifier = Modifier.weight(1f))
-                Text(text = "▾", style = TabBody, color = InkFaint)
+                Text(text = "▾", style = TabBody, color = Ink)
             }
             Row(
                 modifier = Modifier
@@ -371,7 +372,7 @@ private fun DeleteProfileDialog(
             Text(
                 text = "\"$profileName\" and its buttons will be deleted. This can't be undone.",
                 style = TabSmall,
-                color = InkFaint,
+                color = Ink,
             )
             Row(
                 modifier = Modifier
@@ -451,12 +452,12 @@ private fun ShelfButton(
 private fun TargetsListCard(targets: List<Target>, isLandscape: Boolean) {
     ShelfCard {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(text = "Targets", style = TabLabel, color = InkFaint)
+            Text(text = "Targets", style = TabLabel, color = Ink, fontWeight = FontWeight.Bold)
             if (targets.isEmpty()) {
                 Text(
                     text = "No targets yet. Use Key adapter to add one.",
                     style = TabSmall,
-                    color = InkFaint,
+                    color = Ink,
                 )
             } else {
                 targets.forEachIndexed { index, target ->
@@ -546,7 +547,7 @@ private fun SwitchProfileDialog(
                     ) {
                         Text(text = profile.name, style = TabBody, color = Ink)
                         if (isActive) {
-                            Text(text = "active", style = TabSmall, color = InkFaint)
+                            Text(text = "active", style = TabSmall, color = Ink)
                         }
                     }
                 }
@@ -628,7 +629,7 @@ private fun NamePromptDialog(
                 Text(
                     text = "Enter a name that isn't blank or already in use.",
                     style = TabSmall,
-                    color = InkFaint,
+                    color = Ink,
                 )
             }
             Row(
