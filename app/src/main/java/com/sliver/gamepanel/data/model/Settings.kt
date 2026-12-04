@@ -115,10 +115,8 @@ data class Settings(
      * Whether a tap dispatched by a bound controller press (task P5) shows a brief spectral-violet
      * confirmation flash at the tapped on-screen point.
      *
-     * **Defaults to `false`.** The flash is fully built and wired, but is disabled by default and
-     * has no UI to enable it — the user opted not to see it. Kept as a settable flag (rather than
-     * deleting the flash code) so it can be re-enabled in a future build by flipping this default or
-     * adding a UI toggle, with no other code change.
+     * **Defaults to `false`.** Turned on and off with the Mapping tab's "Tap flash" switch. Only tap
+     * buttons flash: scroll buttons never do (and later mouse clicks should, but not pointer moves).
      *
      * Only governs the *visual* flash: the tap itself (the actual `dispatchGesture`) always fires on
      * a bound press regardless of this flag — turning the flash off makes bound presses silent, not

@@ -781,6 +781,13 @@ class OverlayService : Service() {
         }
     }
 
+    /** Mapping tab's "Tap flash" switch: persist `Settings.confirmationFlashEnabled`. */
+    private fun onTapFlashEnabledChanged(enabled: Boolean) {
+        serviceScope?.launch {
+            settingsRepository.updateSettings { it.copy(confirmationFlashEnabled = enabled) }
+        }
+    }
+
     /**
      * User flipped the Stats tab's Display-section "Info style" toggle (task 21): persist via
      * [SettingsRepository.updateSettings], same transform-API pattern as
@@ -1267,6 +1274,8 @@ class OverlayService : Service() {
                         profilesState = liveProfilesState,
                         mappingEnabled = liveSettings.mappingEnabled,
                         onMappingEnabledChange = { enabled -> onMappingEnabledChanged(enabled) },
+                        tapFlashEnabled = liveSettings.confirmationFlashEnabled,
+                        onTapFlashEnabledChange = { enabled -> onTapFlashEnabledChanged(enabled) },
                         onKeyAdapterClick = { onKeyAdapterClicked() },
                         onSwitchProfile = { profileId -> onSwitchProfileRequested(profileId) },
                         onCreateProfile = { name -> onCreateProfileRequested(name) },

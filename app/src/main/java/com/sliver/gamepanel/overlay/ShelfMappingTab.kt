@@ -142,6 +142,8 @@ fun ShelfMappingTab(
     modifier: Modifier = Modifier,
     mappingEnabled: Boolean = false,
     onMappingEnabledChange: (Boolean) -> Unit = {},
+    tapFlashEnabled: Boolean = false,
+    onTapFlashEnabledChange: (Boolean) -> Unit = {},
     onKeyAdapterClick: () -> Unit = {},
     onSwitchProfile: (String) -> Unit = {},
     onCreateProfile: (String) -> Unit = {},
@@ -167,6 +169,8 @@ fun ShelfMappingTab(
         verticalArrangement = Arrangement.spacedBy(11.dp),
     ) {
         MappingToggleRow(enabled = mappingEnabled, onEnabledChange = onMappingEnabledChange)
+
+        TapFlashToggleRow(enabled = tapFlashEnabled, onEnabledChange = onTapFlashEnabledChange)
 
         KeyAdapterButton(onClick = onKeyAdapterClick)
 
@@ -254,6 +258,31 @@ private fun MappingToggleRow(enabled: Boolean, onEnabledChange: (Boolean) -> Uni
                 Text(text = "Mapping", style = TabLabel, color = Ink, fontWeight = FontWeight.Bold)
                 Text(
                     text = "Turn the profile's buttons on",
+                    style = TabSmall,
+                    color = Ink,
+                )
+            }
+            ShelfSwitch(checked = enabled, onCheckedChange = onEnabledChange)
+        }
+    }
+}
+
+/**
+ * "Tap flash" switch (`Settings.confirmationFlashEnabled`): a quick flash, sized like the circle,
+ * where a tap button touches the screen. Only tap buttons flash; scroll buttons do not.
+ */
+@Composable
+private fun TapFlashToggleRow(enabled: Boolean, onEnabledChange: (Boolean) -> Unit) {
+    ShelfCard {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(text = "Tap flash", style = TabLabel, color = Ink, fontWeight = FontWeight.Bold)
+                Text(
+                    text = "Show a flash where a button taps",
                     style = TabSmall,
                     color = Ink,
                 )
