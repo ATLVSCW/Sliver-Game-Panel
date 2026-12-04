@@ -450,7 +450,7 @@ class MouseController(
         const val DEFAULT_POINTER_DP = 24f
         const val LONG_PRESS_MS = 650L
         const val EDGE_PUSH_MIN = 0.5f
-        const val EDGE_FLIP_DELAY_MS = 1_000L
+        const val EDGE_FLIP_DELAY_MS = 800L
         const val EDGE_FLIP_REPEAT_MS = 1_000L
         const val EDGE_FLIP_SWIPE_MS = 250L
         /** First touch of a left click: same length as a tap button's touch. */
