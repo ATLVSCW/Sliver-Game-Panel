@@ -27,6 +27,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.sliver.gamepanel.data.model.ShelfSizingMode
 import com.sliver.gamepanel.data.model.SliverStyle
 import com.sliver.gamepanel.data.model.TemperatureUnit
@@ -41,6 +42,11 @@ import com.sliver.gamepanel.ui.theme.MonoLabel
 import com.sliver.gamepanel.ui.theme.Seam
 import com.sliver.gamepanel.ui.theme.Spectral
 import com.sliver.gamepanel.ui.theme.color
+
+// Label and caption sizes for this tab: a little larger than the drawer's compact defaults, for
+// easier reading. The cards also run closer to the edges to make room.
+private val StatLabel = MonoLabel.copy(fontSize = 10.5.sp, lineHeight = 14.sp)
+private val StatCaption = MonoCaption.copy(fontSize = 10.sp, lineHeight = 13.sp)
 
 /**
  * The Stats tab's body (task 10 layout; task 13 wires live data; task 14 wires the alert row): the
@@ -121,7 +127,7 @@ fun ShelfStatsTab(
         modifier = modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 13.dp, vertical = 12.dp),
+            .padding(horizontal = 6.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(11.dp),
     ) {
         FpsHeroRow(telemetry.fps)
@@ -180,7 +186,7 @@ fun ShelfStatsTab(
 /** Small section header separating the Display settings (task 21) from the metrics above. */
 @Composable
 private fun DisplaySectionLabel() {
-    Text(text = "DISPLAY", style = MonoLabel, color = Ink, fontWeight = FontWeight.Bold)
+    Text(text = "DISPLAY", style = StatLabel, color = Ink, fontWeight = FontWeight.Bold)
 }
 
 /**
@@ -198,10 +204,10 @@ private fun InfoStyleRow(style: SliverStyle, onStyleChange: (SliverStyle) -> Uni
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text(text = "Info style", style = MonoLabel, color = Ink, fontWeight = FontWeight.Bold)
+                Text(text = "Info style", style = StatLabel, color = Ink, fontWeight = FontWeight.Bold)
                 Text(
                     text = "Show temp + FPS on the collapsed sliver",
-                    style = MonoCaption,
+                    style = StatCaption,
                     color = Ink,
                 )
             }
@@ -226,10 +232,10 @@ private fun IdleOpacityRow(opacity: Float, onOpacityChange: (Float) -> Unit) {
     ShelfCard {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Column {
-                Text(text = "Idle opacity", style = MonoLabel, color = Ink, fontWeight = FontWeight.Bold)
+                Text(text = "Idle opacity", style = StatLabel, color = Ink, fontWeight = FontWeight.Bold)
                 Text(
                     text = "Dim to ${(opacity * 100).toInt()}% once idle",
-                    style = MonoCaption,
+                    style = StatCaption,
                     color = Ink,
                 )
             }
@@ -273,10 +279,10 @@ private fun ShelfSizingRow(mode: ShelfSizingMode, onModeChange: (ShelfSizingMode
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text(text = "Full-height shelf", style = MonoLabel, color = Ink, fontWeight = FontWeight.Bold)
+                Text(text = "Full-height shelf", style = StatLabel, color = Ink, fontWeight = FontWeight.Bold)
                 Text(
                     text = "Off sizes the drawer to its content · applies next open",
-                    style = MonoCaption,
+                    style = StatCaption,
                     color = Ink,
                 )
             }
@@ -303,7 +309,7 @@ private fun FpsHeroRow(fps: TelemetryReading) {
             // estimate, not the emulator's true framerate). The number leads the row so it is always
             // visible — the caption takes the remaining space and never pushes the number off-row.
             Text(text = formatTelemetryValue(fps.value, decimals = 1), style = MetricHero, color = fps.band.color())
-            Text(text = "FPS · estimate", style = MonoCaption, color = Ink)
+            Text(text = "FPS · estimate", style = StatCaption, color = Ink)
         }
     }
 }
@@ -324,10 +330,10 @@ private fun StatBarRow(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.Bottom,
             ) {
-                Text(text = label.uppercase(), style = MonoLabel, color = Ink, fontWeight = FontWeight.Bold)
+                Text(text = label.uppercase(), style = StatLabel, color = Ink, fontWeight = FontWeight.Bold)
                 Row {
                     Text(text = valueText, style = MetricValue, color = Ink)
-                    Text(text = unitText, style = MonoCaption, color = Ink)
+                    Text(text = unitText, style = StatCaption, color = Ink)
                 }
             }
             Box(
@@ -345,7 +351,7 @@ private fun StatBarRow(
                 )
             }
             if (note != null) {
-                Text(text = note, style = MonoCaption, color = Ink)
+                Text(text = note, style = StatCaption, color = Ink)
             }
         }
     }
@@ -375,10 +381,10 @@ private fun TempAlertRow(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(text = "Temp alert", style = MonoLabel, color = Ink, fontWeight = FontWeight.Bold)
+                    Text(text = "Temp alert", style = StatLabel, color = Ink, fontWeight = FontWeight.Bold)
                     Text(
                         text = "Pulse sliver above ${formatTemperature(thresholdCelsius, temperatureUnit, decimals = 0, unitLetter = true)}",
-                        style = MonoCaption,
+                        style = StatCaption,
                         color = Ink,
                     )
                 }
@@ -445,7 +451,7 @@ private fun StepperButton(symbol: String, onClick: () -> Unit) {
             },
         contentAlignment = Alignment.Center,
     ) {
-        Text(text = symbol, style = MonoLabel, color = Ink)
+        Text(text = symbol, style = StatLabel, color = Ink)
     }
 }
 

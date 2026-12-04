@@ -162,7 +162,7 @@ fun ShelfMappingTab(
         modifier = modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 13.dp, vertical = 12.dp),
+            .padding(horizontal = 6.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(11.dp),
     ) {
         MappingToggleRow(enabled = mappingEnabled, onEnabledChange = onMappingEnabledChange)
