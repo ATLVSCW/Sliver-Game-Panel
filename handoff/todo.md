@@ -3,7 +3,7 @@
 Read this folder first. `CONTEXT.md` is current. The code is the source of truth.
 Problems found in testing go to the top. Finished items move to `done.md`.
 
-1. Problem found in testing (Build 4): the New profile and Rename profile pop-ups still had small Cancel and Create/Rename text links. They are now full-size buttons side by side, like the delete question; Create/Rename stays greyed out until the name is valid. Check it in the next build.
+1. Problem found in testing (Build 4): the New profile and Rename profile pop-ups still had small Cancel and Create/Rename text links. They are now full-size buttons side by side: Create/Rename first in purple (greyed out until the name is valid), then Cancel in grey. Check it in the next build.
 2. Problem found in testing: the cards and the Stats/Mapping switch left a wide gap at the side. The Stats tab, Mapping tab, and tab switch now use 6dp side padding (was 13dp), and the Stats tab labels and small text are slightly larger (labels 10.5sp, small text 10sp; tab switch labels 10.5sp). The "−" and "+" in the four round stepper buttons are now 18sp bold; the buttons stay 28dp. Check it in Build 4.
 3. Problem found in testing: the grey text on the Stats tab and the rail was hard to read. Changed to the dark ink color: card labels (like GPU TEMP), card titles (like Temp alert), the DISPLAY heading, and the rail labels are bold; the small text under them is regular. Check it in Build 4.
 4. Problem found in testing (Build 3): in the delete question, "Cancel" broke across two lines ("Cance" / "l") because the pop-up is narrow. Fixed by keeping button text on one line and trimming the button side padding; check it in the next build.
