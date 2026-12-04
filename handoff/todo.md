@@ -37,4 +37,9 @@ Problems found in testing go to the top. Finished items move to `done.md`.
         5. Move by speed x time since the last frame (update on every screen frame), so it feels the same at 60 or 120 Hz.
         6. Carry leftover fractions of a pixel into the next frame so slow movement stays smooth.
         7. Keep the math in a pure class with unit tests, like `ScrollGestureMath`.
+    11. Model: Stardew Valley's in-game mouse (an accelerating cursor, moved with a stick).
+    12. Setup: picking "Mouse" from "+ Special" opens a small menu with four rows: Move (tap it, then push the stick), Left click, Right click, and Back (tap each, then press a button). Fill in any of them, tap Done, and the mouse circle is placed on screen. Rows left empty are not used.
+    13. Pointer fades to faint (not hidden) after a few seconds without movement, and comes back fully as soon as the stick moves. Suggested: 3 seconds, about a third visible. Could later be a switch: always shown, fade, or hide.
+    14. Saved for later, not in the first version: slow the pointer down over clickable things, like Stardew Valley does. Needs Sliver to read what is on screen.
+    15. Still to decide: pointer look (arrow or violet circle, and size), start spot (middle of the screen or last spot), settings (Speed only, or Speed plus curve strength), and whether the pointer hides when mapping is off or the drawer is open (suggested: yes).
 18. Maintainer: add screenshots for the front page.
