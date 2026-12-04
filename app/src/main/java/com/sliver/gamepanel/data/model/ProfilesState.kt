@@ -57,7 +57,30 @@ data class Target(
     val scrollDistancePercent: Int = ScrollSettings.DEFAULT_DISTANCE_PERCENT,
     /** Scroll targets only: how fast the scroll glides, 1 (slowest) to 5 (fastest). */
     val scrollSpeed: Int = ScrollSettings.DEFAULT_SPEED,
+    /** Mouse targets only: the stick that moves the pointer, or null if Move was left empty. */
+    val mouseStick: MouseStick? = null,
+    /** Mouse targets only: the input for left click (tap, or hold and move to drag). Empty = not used. */
+    val mouseLeftClick: Set<Int> = emptySet(),
+    /** Mouse targets only: the input for right click (a long press). Empty = not used. */
+    val mouseRightClick: Set<Int> = emptySet(),
+    /** Mouse targets only: the input for Back (Android's back action). Empty = not used. */
+    val mouseBack: Set<Int> = emptySet(),
+    /** Mouse targets only: pointer speed, 1 (slowest) to 10. See `service/PointerMath.kt`. */
+    val mouseSpeed: Int = MouseSettings.DEFAULT_SPEED,
 )
+
+/** Which stick moves the mouse pointer. A one-stick controller reports its stick as [LEFT]. */
+@Serializable
+enum class MouseStick { LEFT, RIGHT }
+
+/** Limits for the mouse target's Speed stepper. */
+object MouseSettings {
+    const val DEFAULT_SPEED = 5
+    const val MIN_SPEED = 1
+    const val MAX_SPEED = 10
+
+    fun nextSpeed(current: Int, deltaSteps: Int): Int = (current + deltaSteps).coerceIn(MIN_SPEED, MAX_SPEED)
+}
 
 /**
  * What a mapped button does.
@@ -66,15 +89,23 @@ data class Target(
  * 2. [SCROLL_UP] / [SCROLL_DOWN]: special buttons. A press does one slow, smooth swipe at the
  *    target's spot that moves the page by the target's distance. Holding the button keeps
  *    scrolling until it is released. "Scroll down" moves further down the page, like reading on.
+ * 3. [MOUSE]: the stick mouse (see below).
  */
 @Serializable
 enum class TargetAction {
     TAP,
     SCROLL_UP,
     SCROLL_DOWN,
+
+    /**
+     * The stick mouse: a stick moves a pointer Sliver draws, and its own inputs click, right click
+     * (long press), and go back. Its circle is only a placeholder; where it sits does not matter.
+     * Its own [Target.keycodes] stay empty, so the normal button matching never fires it.
+     */
+    MOUSE,
     ;
 
-    val isScroll: Boolean get() = this != TAP
+    val isScroll: Boolean get() = this == SCROLL_UP || this == SCROLL_DOWN
 }
 
 /** Limits and steps for the scroll target's Distance and Speed steppers. */
