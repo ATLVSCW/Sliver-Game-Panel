@@ -20,6 +20,9 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.fillMaxWidth
+import com.sliver.gamepanel.data.model.TargetAction
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.OutlinedTextField
@@ -84,6 +87,11 @@ private val EditorCaption = SansSmall.copy(fontSize = 12.sp, lineHeight = 16.sp)
 private val EditorFieldText = SansSmall.copy(fontSize = 15.sp, lineHeight = 20.sp)
 private val EditorSizeText = SansBody.copy(fontSize = 18.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold)
 private val EditorStepperSymbol = SansBody.copy(fontSize = 26.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold)
+private val EditorToolCompact = SansBody.copy(fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold)
+
+/** "+ Add" and "Done" are wider than "+ Special", since they are used most. */
+private const val TOOLBAR_MAIN_BUTTON_MIN_WIDTH_DP = 96
+
 private val CircleGlyphText = MonoLabel.copy(fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold)
 
 /** Fill for plain buttons in the editor (for example the prompt's Cancel). */
@@ -187,6 +195,13 @@ fun PlacementEditor(
             PromptBubble(onCancel = { controller.cancelCapture() })
         }
 
+        if (controller.isSpecialPickerOpen) {
+            SpecialPicker(
+                onPick = { action -> controller.startSpecialCapture(action) },
+                onCancel = { controller.closeSpecialPicker() },
+            )
+        }
+
         MappingToolbar(controller = controller, onDone = onDone)
     }
 }
@@ -262,13 +277,42 @@ private fun PlacedCircle(
             },
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = circleGlyph(circle.label, circle.keycodes),
-            style = CircleGlyphText,
-            color = Color.White,
-            fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.Center,
-        )
+        if (circle.action.isScroll && circle.label.isBlank()) {
+            // Special scroll button: a drawn arrow instead of the key name.
+            ScrollArrowIcon(
+                up = circle.action == TargetAction.SCROLL_UP,
+                color = Color.White,
+                modifier = Modifier.size(diameterDp * 0.6f),
+            )
+        } else {
+            Text(
+                text = circleGlyph(circle.label, circle.keycodes),
+                style = CircleGlyphText,
+                color = Color.White,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+            )
+        }
+    }
+}
+
+/** Up or down arrow for scroll buttons, drawn in code so it looks the same on every device. */
+@Composable
+private fun ScrollArrowIcon(up: Boolean, color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val u = size.minDimension / 24f
+        val w = 2.8f * u
+        fun p(x: Float, y: Float) = Offset(x * u, (if (up) 24f - y else y) * u)
+        drawLine(color, p(12f, 4f), p(12f, 20f), strokeWidth = w, cap = StrokeCap.Round)
+        val head = Path().apply {
+            val a = p(6f, 14f)
+            val b = p(12f, 20f)
+            val c = p(18f, 14f)
+            moveTo(a.x, a.y)
+            lineTo(b.x, b.y)
+            lineTo(c.x, c.y)
+        }
+        drawPath(head, color, style = Stroke(width = w, cap = StrokeCap.Round, join = StrokeJoin.Round))
     }
 }
 
@@ -366,6 +410,21 @@ private fun DeleteLabelBox(
                             unfocusedBorderColor = Seam,
                         ),
                     )
+                    // Scroll buttons only: Distance and Speed, at the bottom so they stand out.
+                    if (sel.action.isScroll) {
+                        ScrollSettingRow(
+                            label = "Distance",
+                            valueText = "${sel.scrollDistancePercent}%",
+                            onMinus = { controller.stepSelectedScrollDistance(false) },
+                            onPlus = { controller.stepSelectedScrollDistance(true) },
+                        )
+                        ScrollSettingRow(
+                            label = "Speed",
+                            valueText = "${sel.scrollSpeed}",
+                            onMinus = { controller.stepSelectedScrollSpeed(false) },
+                            onPlus = { controller.stepSelectedScrollSpeed(true) },
+                        )
+                    }
                 }
             }
         }
@@ -440,6 +499,83 @@ private fun StepperButton(symbol: String, onClick: () -> Unit) {
     }
 }
 
+/** One scroll setting: name on the left, "−" value "+" on the right, as wide as the delete area. */
+@Composable
+private fun ScrollSettingRow(label: String, valueText: String, onMinus: () -> Unit, onPlus: () -> Unit) {
+    Row(
+        modifier = Modifier.width(DELETE_AREA_WIDTH_DP.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(text = label, style = EditorTitle, color = Ink)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            StepperButton(symbol = "−", onClick = onMinus)
+            Text(
+                text = valueText,
+                style = EditorSizeText,
+                color = Ink,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.widthIn(min = 52.dp),
+            )
+            StepperButton(symbol = "+", onClick = onPlus)
+        }
+    }
+}
+
+// ---- special pick list ----
+
+/** The "+ Special" pick list: pick a special button, then press the button to assign to it. */
+@Composable
+private fun SpecialPicker(onPick: (TargetAction) -> Unit, onCancel: () -> Unit) {
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Column(
+            modifier = Modifier
+                .width(300.dp)
+                .frostedPill()
+                .border(1.dp, Spectral.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
+                .padding(horizontal = 18.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(text = "Special buttons", style = EditorTitle, color = Ink)
+            SpecialPickRow(text = "Scroll screen up", up = true, onClick = { onPick(TargetAction.SCROLL_UP) })
+            SpecialPickRow(text = "Scroll screen down", up = false, onClick = { onPick(TargetAction.SCROLL_DOWN) })
+            Text(text = "Pick one, then press the button for it.", style = EditorCaption, color = InkFaint)
+            Box(
+                modifier = Modifier
+                    .padding(top = 4.dp)
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .background(EditorButtonFill, RoundedCornerShape(10.dp))
+                    .border(1.dp, DrawerDivider, RoundedCornerShape(10.dp))
+                    .tapGesture(onCancel),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(text = "Cancel", style = EditorBody, color = VioletRich)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SpecialPickRow(text: String, up: Boolean, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(52.dp)
+            .border(1.dp, DrawerDivider, RoundedCornerShape(10.dp))
+            .tapGesture(onClick)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        ScrollArrowIcon(up = up, color = InkSoft, modifier = Modifier.size(22.dp))
+        Text(text = text, style = EditorBody, color = Ink)
+    }
+}
+
 // ---- prompt bubble ----
 
 /** "press a controller button or keyboard key" prompt (mockup `.prompt`), with a cancel affordance. */
@@ -507,11 +643,21 @@ private fun MappingToolbar(controller: PlacementEditorController, onDone: () -> 
                 Text(text = "Editing map", style = EditorCaption, color = InkFaint)
             }
 
+            // Same height and color as "+ Add", but narrower, with smaller text.
+            ToolButton(
+                label = "+ Special",
+                labelColor = Spectral,
+                background = Spectral.copy(alpha = 0.12f),
+                borderColor = Spectral.copy(alpha = 0.5f),
+                compact = true,
+                onClick = { controller.openSpecialPicker() },
+            )
             ToolButton(
                 label = "+ Add",
                 labelColor = Spectral,
                 background = Spectral.copy(alpha = 0.12f),
                 borderColor = Spectral.copy(alpha = 0.5f),
+                minWidth = TOOLBAR_MAIN_BUTTON_MIN_WIDTH_DP.dp,
                 onClick = { controller.startAddCapture() },
             )
             ToolButton(
@@ -520,6 +666,7 @@ private fun MappingToolbar(controller: PlacementEditorController, onDone: () -> 
                 background = Spectral,
                 borderColor = Color.Transparent,
                 gradientDone = true,
+                minWidth = TOOLBAR_MAIN_BUTTON_MIN_WIDTH_DP.dp,
                 onClick = onDone,
             )
         }
@@ -533,10 +680,13 @@ private fun ToolButton(
     background: Color,
     borderColor: Color,
     gradientDone: Boolean = false,
+    compact: Boolean = false,
+    minWidth: androidx.compose.ui.unit.Dp = 0.dp,
     onClick: () -> Unit,
 ) {
     val base = Modifier
         .height(48.dp)
+        .widthIn(min = minWidth)
         .then(
             if (gradientDone) {
                 Modifier.background(
@@ -549,9 +699,9 @@ private fun ToolButton(
         )
         .border(1.dp, borderColor, RoundedCornerShape(10.dp))
         .tapGesture(onClick)
-        .padding(horizontal = 16.dp)
+        .padding(horizontal = if (compact) 10.dp else 16.dp)
     Box(modifier = base, contentAlignment = Alignment.Center) {
-        Text(text = label, style = EditorTitle, color = labelColor)
+        Text(text = label, style = if (compact) EditorToolCompact else EditorTitle, color = labelColor)
     }
 }
 
