@@ -4,7 +4,7 @@ Newest first.
 
 ## 2026-12-04
 
-1. Scroll buttons: changed each scroll to one plain swipe (no held stroke or end pause), since Build 7's version did nothing on device. Slow swipes only drift a little after lifting. Not yet built.
+1. Scroll buttons: changed each scroll to one plain swipe (no held stroke or end pause), since Build 7's version did nothing on device. Slow swipes only drift a little after lifting. Built as Build 8 (tag `build-8`, test pre-release).
 
 ## 2026-12-03
 
