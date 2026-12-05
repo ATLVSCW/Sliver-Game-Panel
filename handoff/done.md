@@ -4,8 +4,8 @@ Newest first.
 
 ## 2026-12-04
 
-1. Sliver off is fully off. `SliverAccessibilityService` collects `OverlayServiceState.isRunning`; mapping counts as on only when the Mapping switch is on and Sliver is on. While off, it drops `FLAG_REQUEST_FILTER_KEY_EVENTS` and movement listening, releases held taps and scrolls, and hides the stick mouse. New `tile/SliverPower.kt` turns Sliver on or off for both the tile and a new "Sliver" on/off card at the top of the app's main screen. Not yet built.
-2. Stick mouse: edge flip's first flip now comes after 800 ms of pushing (was 1 s). Repeats stay every 1 s. Not yet built.
+1. Sliver off is fully off. `SliverAccessibilityService` collects `OverlayServiceState.isRunning`; mapping counts as on only when the Mapping switch is on and Sliver is on. While off, it drops `FLAG_REQUEST_FILTER_KEY_EVENTS` and movement listening, releases held taps and scrolls, and hides the stick mouse. New `tile/SliverPower.kt` turns Sliver on or off for both the tile and a new "Sliver" on/off card at the top of the app's main screen. Built as Build 14.
+2. Stick mouse: edge flip's first flip now comes after 800 ms of pushing (was 1 s). Repeats stay every 1 s. Built as Build 14.
 3. Stick mouse: smoother left click drag. Each step now moves for 40 ms out of every 50 ms (was 20 ms out of every 70 ms, which felt bumpy), with a 10 ms margin so each step finishes before the next. Built as Build 13.
 4. Stick mouse: edge flip. Pushing the pointer into the left or right edge, with the stick still pushed, for 1 s swipes one page that way (a 250 ms swipe from 15% in to 75% across, at the pointer's height kept between 20% and 80%), repeating every second while pushing. Built as Build 13.
 5. Stick mouse: "Up direction" setting (`Target.mouseUpDirection`, quarter turns clockwise; `PointerMath.turnStick` with a unit test). Shown in the mouse circle's box under Speed as a bold arrow that turns to match, the words "Up direction", and one ↻ turn button. Built as Build 12.
