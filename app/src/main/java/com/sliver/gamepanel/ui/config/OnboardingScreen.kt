@@ -429,7 +429,7 @@ private fun SliverPowerCard(on: Boolean, onChange: (Boolean) -> Unit) {
                     text = if (on) {
                         "On. The sliver and mapped buttons are working."
                     } else {
-                        "Off. Nothing is shown and no buttons are mapped. Same as the quick settings tile."
+                        "Off. Nothing is shown and no buttons are mapped."
                     },
                     style = SansBody,
                     color = InkSoft,
