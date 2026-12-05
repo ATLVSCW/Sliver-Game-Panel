@@ -65,13 +65,8 @@ class SliverTileService : TileService() {
         super.onClick()
         val wasRunning = OverlayServiceState.isRunning.value
         val nowRunning = !wasRunning
-        if (wasRunning) {
-            Log.i(TAG, "Tile tapped while overlay running — stopping")
-            stopService(OverlayService.stopIntent(this))
-        } else {
-            Log.i(TAG, "Tile tapped while overlay stopped — starting")
-            ContextCompat.startForegroundService(this, OverlayService.manualShowIntent(this))
-        }
+        Log.i(TAG, if (wasRunning) "Tile tapped while on — turning Sliver off" else "Tile tapped while off — turning Sliver on")
+        SliverPower.set(this, nowRunning)
         // Persist the new desired state (task 1, AC10 groundwork) so a reboot-resume receiver has
         // something durable to read later — the live toggle above is unaffected by this write.
         scope?.launch {

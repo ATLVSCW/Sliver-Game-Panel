@@ -106,6 +106,17 @@ class SliverAccessibilityService : AccessibilityService() {
     @Volatile
     private var mappingEnabledCache: Boolean = false
 
+    /**
+     * True while Sliver is switched on (the quick settings tile or the switch on the app's main
+     * screen; read from [OverlayServiceState.isRunning]). When it is off, Sliver is fully off:
+     * nothing is mapped, the stick mouse is gone, and this service stops filtering keys and
+     * movement entirely (see [refreshKeyFilter]). The accessibility permission itself stays on.
+     */
+    private var sliverOnCache: Boolean = false
+
+    /** Mapping works only when its own switch is on AND Sliver is on. */
+    private val mappingActive: Boolean get() = mappingEnabledCache && sliverOnCache
+
     /** Cached active-profile targets — the "currently-enabled bound buttons" source for [onKeyEvent]. */
     @Volatile
     private var activeProfileTargetsCache: List<Target> = emptyList()
@@ -173,6 +184,15 @@ class SliverAccessibilityService : AccessibilityService() {
         scope.launch {
             AppState.isShelfVisible.collect { mainHandler.post { refreshStickListening() } }
         }
+        scope.launch {
+            OverlayServiceState.isRunning.collect { running ->
+                mainHandler.post {
+                    sliverOnCache = running
+                    refreshKeyFilter()
+                    refreshStickListening()
+                }
+            }
+        }
     }
 
     // ---- stick mouse ----
@@ -193,7 +213,7 @@ class SliverAccessibilityService : AccessibilityService() {
      * mouse, and the button-placing screen, the drawer, and the drawer's text boxes are all closed.
      */
     private fun refreshMouse() {
-        val allowed = mappingEnabledCache &&
+        val allowed = mappingActive &&
             !AppState.isPlacementEditorOpen.value &&
             !AppState.isShelfTextInputOpen.value &&
             !AppState.isShelfVisible.value
@@ -229,7 +249,7 @@ class SliverAccessibilityService : AccessibilityService() {
             mouseT.mouseStick != null ||
                 StickKeys.needsMovement(mouseT.mouseLeftClick + mouseT.mouseRightClick + mouseT.mouseBack)
             )
-        val want = mappingEnabledCache && !editorOpen &&
+        val want = mappingActive && !editorOpen &&
             (StickKeys.needsMovement(activeProfileTargetsCache.flatMap { it.keycodes }) || mouseNeedsMovement)
         if (want == listeningToSticks) return
         val info = serviceInfo ?: return
@@ -237,6 +257,32 @@ class SliverAccessibilityService : AccessibilityService() {
         serviceInfo = info
         listeningToSticks = want
         if (!want) releaseStickDirections()
+    }
+
+    /** True while this service asks Android for key events. Main thread only. */
+    private var filteringKeys = true
+
+    /**
+     * Sliver off: stop asking Android for key events at all, so every button goes straight to the
+     * app on screen, and let go of anything held (its release would never arrive). Sliver on: ask
+     * for them again.
+     */
+    private fun refreshKeyFilter() {
+        val want = sliverOnCache
+        if (want == filteringKeys) return
+        val info = serviceInfo ?: return
+        info.flags = if (want) {
+            info.flags or AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS
+        } else {
+            info.flags and AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS.inv()
+        }
+        serviceInfo = info
+        filteringKeys = want
+        if (!want) {
+            releaseAllHolds("Sliver switched off")
+            heldScrollTargets.clear()
+            endScroll()
+        }
     }
 
     /** Releases any held stick or D-pad direction, so nothing stays pressed when reading stops. */
@@ -277,7 +323,7 @@ class SliverAccessibilityService : AccessibilityService() {
         val decision = keyCaptureResolver.onKeyEvent(
             keyCode = keyCode,
             action = action,
-            mappingEnabled = mappingEnabledCache,
+            mappingEnabled = mappingActive,
             // The shelf's own text box counts as "editor open" too, so mapped keyboard keys still
             // type into it instead of tapping the screen.
             editorOpen = AppState.isPlacementEditorOpen.value || AppState.isShelfTextInputOpen.value,

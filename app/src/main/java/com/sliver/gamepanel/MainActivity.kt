@@ -8,6 +8,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.lifecycleScope
 import com.sliver.gamepanel.data.SettingsRepository
+import com.sliver.gamepanel.service.OverlayServiceState
+import com.sliver.gamepanel.tile.SliverPower
 import com.sliver.gamepanel.data.model.Settings
 import com.sliver.gamepanel.ui.config.OnboardingScreen
 import com.sliver.gamepanel.ui.theme.SliverTheme
@@ -35,7 +37,13 @@ class MainActivity : ComponentActivity() {
                 // through updateSettings below) recomposes the active segment. Mirrors the
                 // collectAsState-at-the-call-site pattern OverlayService uses for live settings.
                 val settings by settingsRepository.settings.collectAsState(initial = Settings())
+                val sliverOn by OverlayServiceState.isRunning.collectAsState()
                 OnboardingScreen(
+                    sliverOn = sliverOn,
+                    onSliverOnChange = { on ->
+                        SliverPower.set(this, on)
+                        lifecycleScope.launch { SliverPower.save(this@MainActivity, on) }
+                    },
                     temperatureUnit = settings.temperatureUnit,
                     onTemperatureUnitChange = { unit ->
                         lifecycleScope.launch {
