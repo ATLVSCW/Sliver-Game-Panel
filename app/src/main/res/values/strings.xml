@@ -21,7 +21,7 @@
     <string name="onboarding_notifications_granted">Allowed</string>
     <string name="onboarding_notifications_grant_button">Allow</string>
 
-    <string name="onboarding_quicktile_title">How to turn Sliver Game Panel on?</string>
+    <string name="onboarding_quicktile_title">How to turn Sliver Game Panel on quickly?</string>
     <string name="onboarding_quicktile_body">From the quick-settings tile. Swipe down the notification pull-down, find the Sliver tile, and tap it. The overlay appears on top of whatever app is in front; tap the tile again to dismiss it.</string>
 
     <string name="onboarding_temp_unit_title">Temperature unit</string>
