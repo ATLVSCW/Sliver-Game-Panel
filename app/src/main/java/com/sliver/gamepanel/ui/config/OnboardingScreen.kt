@@ -166,6 +166,8 @@ private fun rememberGrantState(): GrantState {
 @Composable
 fun OnboardingScreen(
     modifier: Modifier = Modifier,
+    sliverOn: Boolean = false,
+    onSliverOnChange: (Boolean) -> Unit = {},
     temperatureUnit: TemperatureUnit = TemperatureUnit.CELSIUS,
     onTemperatureUnitChange: (TemperatureUnit) -> Unit = {},
 ) {
@@ -218,6 +220,10 @@ fun OnboardingScreen(
                     color = SilverHi.copy(alpha = 0.7f),
                     modifier = Modifier.padding(bottom = 4.dp),
                 )
+            }
+
+            item {
+                SliverPowerCard(on = sliverOn, onChange = onSliverOnChange)
             }
 
             item {
@@ -399,6 +405,42 @@ private fun GrantButton(label: String, onClick: () -> Unit) {
  * lets the stripe's `fillMaxHeight` match the text column; clipping to [FrostedCornerRadius] keeps
  * the square-edged stripe inside the surface's rounded corners.
  */
+/**
+ * Sliver on/off, the same switch as the quick settings tile. Off means fully off: no sliver, no
+ * mapped buttons, no stick mouse.
+ */
+@Composable
+private fun SliverPowerCard(on: Boolean, onChange: (Boolean) -> Unit) {
+    FrostedSurface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(FrostedCornerRadius)),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(text = "Sliver", style = SansHeading, color = Spectral)
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = if (on) {
+                        "On. The sliver and mapped buttons are working."
+                    } else {
+                        "Off. Nothing is shown and no buttons are mapped. Same as the quick settings tile."
+                    },
+                    style = SansBody,
+                    color = InkSoft,
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            com.sliver.gamepanel.overlay.ShelfSwitch(checked = on, onCheckedChange = onChange)
+        }
+    }
+}
+
 @Composable
 private fun QuickTileAlertCard() {
     FrostedSurface(
