@@ -59,7 +59,15 @@ Problems found in testing go to the top. Finished items move to `done.md`.
 Ideas the maintainer liked. Not planned yet; each needs its design agreed before building.
 
 1. Turbo tap (special button): while the button is held, it taps its spot over and over at a set speed. Meant for games.
-2. Pinch zoom (part of the stick mouse): zoom in and zoom out, for maps and PDFs. Each press acts exactly like two fingers spreading apart (zoom in) or pinching together (zoom out) by a set amount, centered exactly on the mouse pointer. Would likely be two more rows in the mouse setup menu, next to Left click, Right click, and Back.
+2. Pinch zoom (part of the stick mouse): zoom in and zoom out, for maps and PDFs. Notes agreed so far:
+    1. Setup: two more rows in the mouse setup menu, Zoom in and Zoom out, next to Left click, Right click, and Back. Each takes any input, like the click rows.
+    2. Each press plays one two-finger pinch centered exactly on the pointer where it is at that moment. Nothing follows the pointer between presses.
+    3. Zoom out: two fingers start apart, one on each side of the pointer, and move toward each other until they meet at the pointer.
+    4. Zoom in: the opposite. Two fingers start together at the pointer and spread apart.
+    5. Settings: "Zoom distance" (how far apart the fingers get) and "Zoom speed" (how fast they move), in the mouse circle's box below the pointer Speed.
+    6. Direction auto-adjusts to fit the screen: side to side in the middle and along the top and bottom edges; up and down along the left and right edges; slanted toward the middle of the screen in the corners, so the zoom stays the same size everywhere. Check how the corners feel in testing.
+    7. Not continuous: one tap is one pinch, and holding does nothing extra. Every tap counts, so two quick taps give two zooms, one after the other.
+    8. Android runs one touch action at a time, so a pinch stops a scroll that is still moving, the same way a click does.
 3. Swipe (special button): record a swipe path once, and pressing the button plays that swipe. For games that use swipes to dodge or attack.
 4. Hold toggle (special button): press once to put a finger down and hold it, press again to let go. For games where you hold to run or charge.
 5. Home and Recents: buttons for Android's Home and Recent apps, to go with the stick mouse's Back so a controller can run the whole tablet.
