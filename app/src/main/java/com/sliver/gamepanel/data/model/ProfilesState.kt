@@ -81,7 +81,23 @@ data class Target(
     val mouseZoomDistance: Int = ZoomSettings.DEFAULT_DISTANCE,
     /** Mouse targets only: how fast one zoom plays, 1 (slowest) to 5 (fastest). */
     val mouseZoomSpeed: Int = ZoomSettings.DEFAULT_SPEED,
+    /** Turbo tap targets only: taps per second while the button is held, 1 to 11. */
+    val turboTapsPerSecond: Int = TurboSettings.DEFAULT_TAPS_PER_SECOND,
 )
+
+/** Limits for the turbo tap target's Speed stepper. The number shown is taps per second. */
+object TurboSettings {
+    const val DEFAULT_TAPS_PER_SECOND = 6
+    const val MIN_TAPS_PER_SECOND = 1
+    const val MAX_TAPS_PER_SECOND = 11
+
+    fun nextSpeed(current: Int, deltaSteps: Int): Int =
+        (current + deltaSteps).coerceIn(MIN_TAPS_PER_SECOND, MAX_TAPS_PER_SECOND)
+
+    /** Time from the start of one tap to the start of the next, in ms. */
+    fun periodMs(tapsPerSecond: Int): Long =
+        1000L / tapsPerSecond.coerceIn(MIN_TAPS_PER_SECOND, MAX_TAPS_PER_SECOND)
+}
 
 /** Which stick moves the mouse pointer. A one-stick controller reports its stick as [LEFT]. */
 @Serializable
@@ -122,6 +138,8 @@ object ZoomSettings {
  *    target's spot that moves the page by the target's distance. Holding the button keeps
  *    scrolling until it is released. "Scroll down" moves further down the page, like reading on.
  * 3. [MOUSE]: the stick mouse (see below).
+ * 4. [TURBO_TAP]: special button. While the button is held, it taps the target's spot over and over
+ *    at the target's speed (taps per second). Letting go stops it.
  */
 @Serializable
 enum class TargetAction {
@@ -135,6 +153,9 @@ enum class TargetAction {
      * Its own [Target.keycodes] stay empty, so the normal button matching never fires it.
      */
     MOUSE,
+
+    /** Turbo tap: taps its spot again and again for as long as its button is held. */
+    TURBO_TAP,
     ;
 
     val isScroll: Boolean get() = this == SCROLL_UP || this == SCROLL_DOWN

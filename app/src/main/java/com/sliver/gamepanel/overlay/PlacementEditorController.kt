@@ -14,6 +14,7 @@ import com.sliver.gamepanel.data.model.ScrollSettings
 import com.sliver.gamepanel.service.StickKeys
 import com.sliver.gamepanel.data.model.TargetAction
 import com.sliver.gamepanel.data.model.Target
+import com.sliver.gamepanel.data.model.TurboSettings
 import com.sliver.gamepanel.data.model.ZoomSettings
 import java.util.UUID
 
@@ -51,7 +52,9 @@ class EditorCircle(
     val mouseZoomOut: Set<Int> = emptySet(),
     mouseZoomDistance: Int = ZoomSettings.DEFAULT_DISTANCE,
     mouseZoomSpeed: Int = ZoomSettings.DEFAULT_SPEED,
+    turboTapsPerSecond: Int = TurboSettings.DEFAULT_TAPS_PER_SECOND,
 ) {
+    var turboTapsPerSecond by mutableStateOf(turboTapsPerSecond)
     var mouseSpeed by mutableStateOf(mouseSpeed)
     var mouseUpDirection by mutableStateOf(mouseUpDirection)
     var mouseZoomDistance by mutableStateOf(mouseZoomDistance)
@@ -470,6 +473,12 @@ class PlacementEditorController(
         c.mouseSpeed = MouseSettings.nextSpeed(c.mouseSpeed, if (faster) 1 else -1)
     }
 
+    /** Turbo tap target: Speed stepper (taps per second, 1 to 11). */
+    fun stepSelectedTurboSpeed(faster: Boolean) {
+        val c = selected?.takeIf { it.action == TargetAction.TURBO_TAP } ?: return
+        c.turboTapsPerSecond = TurboSettings.nextSpeed(c.turboTapsPerSecond, if (faster) 1 else -1)
+    }
+
     /** Mouse target: Zoom distance stepper (1 to 100, same steps as scroll Distance). */
     fun stepSelectedZoomDistance(grow: Boolean) {
         val c = selected?.takeIf { it.action == TargetAction.MOUSE } ?: return
@@ -547,6 +556,7 @@ class PlacementEditorController(
             mouseZoomOut = c.mouseZoomOut,
             mouseZoomDistance = c.mouseZoomDistance,
             mouseZoomSpeed = c.mouseZoomSpeed,
+            turboTapsPerSecond = c.turboTapsPerSecond,
         )
     }
 
@@ -580,6 +590,7 @@ class PlacementEditorController(
             mouseZoomOut = mouseZoomOut,
             mouseZoomDistance = mouseZoomDistance,
             mouseZoomSpeed = mouseZoomSpeed,
+            turboTapsPerSecond = turboTapsPerSecond,
         )
     }
 

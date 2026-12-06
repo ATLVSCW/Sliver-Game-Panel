@@ -18,6 +18,7 @@ import android.view.accessibility.AccessibilityEvent
 import com.sliver.gamepanel.data.SettingsRepository
 import com.sliver.gamepanel.data.model.Target
 import com.sliver.gamepanel.data.model.TargetAction
+import com.sliver.gamepanel.data.model.TurboSettings
 import com.sliver.gamepanel.foreground.AppState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -283,6 +284,7 @@ class SliverAccessibilityService : AccessibilityService() {
         filteringKeys = want
         if (!want) {
             releaseAllHolds("Sliver switched off")
+            turboLoops.clear()
             heldScrollTargets.clear()
             endScroll()
         }
@@ -413,6 +415,11 @@ class SliverAccessibilityService : AccessibilityService() {
             return
         }
 
+        if (target.action == TargetAction.TURBO_TAP) {
+            startTurbo(target, point.xPx, point.yPx, point.radiusPx)
+            return
+        }
+
         pressPointer(target.id, point.xPx, point.yPx)
 
         // Gate the *visual* flash on the setting (the tap above already fired regardless). Emitting
@@ -486,6 +493,11 @@ class SliverAccessibilityService : AccessibilityService() {
      * the continuation supersedes the down stroke's remaining time rather than queueing behind it.
      */
     private fun onBoundTargetsReleased(targets: List<Target>) {
+        val turboIds = targets.filter { it.action == TargetAction.TURBO_TAP }.map { it.id }
+        if (turboIds.isNotEmpty()) {
+            // A released turbo button stops tapping; the tap it is on is lifted below like any tap.
+            mainHandler.post { turboIds.forEach { turboLoops.remove(it) } }
+        }
         val scrollIds = targets.filter { it.action.isScroll }.map { it.id }
         if (scrollIds.isNotEmpty()) {
             // A released scroll button finishes the swipe it is on, then stops (see runScrollChunk).
@@ -507,6 +519,41 @@ class SliverAccessibilityService : AccessibilityService() {
             } else {
                 liftPointers(held)
             }
+        }
+    }
+
+    // ---- turbo tap ----
+
+    /** The running tap loop of each held turbo button, by target id. Main thread only. */
+    private val turboLoops = HashMap<String, Runnable>()
+
+    /**
+     * A turbo tap button was pressed: tap its spot right away, then again every
+     * [TurboSettings.periodMs] for as long as the button is held. Each tap is a normal
+     * [TAP_DURATION_MS] touch, sent the same way a tap button's is, so other held buttons stay
+     * held. Stops by itself after [MAX_HOLD_MS] in case the release never arrives.
+     */
+    private fun startTurbo(target: Target, xPx: Float, yPx: Float, radiusPx: Float) {
+        mainHandler.post {
+            if (turboLoops.containsKey(target.id)) return@post
+            val periodMs = TurboSettings.periodMs(target.turboTapsPerSecond)
+                .coerceAtLeast(TAP_DURATION_MS + TURBO_MIN_GAP_MS)
+            val startedAtMs = SystemClock.uptimeMillis()
+            val loop = object : Runnable {
+                override fun run() {
+                    if (turboLoops[target.id] !== this) return
+                    if (SystemClock.uptimeMillis() - startedAtMs > MAX_HOLD_MS) {
+                        turboLoops.remove(target.id)
+                        return
+                    }
+                    pressPointer(target.id, xPx, yPx)
+                    mainHandler.postDelayed({ liftPointers(setOf(target.id)) }, TAP_DURATION_MS)
+                    if (confirmationFlashEnabledCache) AppState.emitTapFlash(xPx, yPx, radiusPx)
+                    mainHandler.postDelayed(this, periodMs)
+                }
+            }
+            turboLoops[target.id] = loop
+            loop.run()
         }
     }
 
@@ -696,6 +743,7 @@ class SliverAccessibilityService : AccessibilityService() {
         val stranded = keyCaptureResolver.reset()
         if (stranded.isNotEmpty()) liftPointers(stranded.map { it.id }.toSet())
         forgetAllPointers()
+        turboLoops.clear()
         heldScrollTargets.clear()
         endScroll()
         mouse.setActive(null)
@@ -740,5 +788,8 @@ class SliverAccessibilityService : AccessibilityService() {
          * while still self-healing rather than leaving a touch stuck until the service restarts.
          */
         const val MAX_HOLD_MS = 60_000L
+
+        /** Shortest pause between the end of one turbo tap and the start of the next. */
+        const val TURBO_MIN_GAP_MS = 20L
     }
 }

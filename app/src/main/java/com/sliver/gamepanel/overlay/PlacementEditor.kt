@@ -299,6 +299,18 @@ private fun PlacedCircle(
                 color = Color.White,
                 modifier = Modifier.size(diameterDp * 0.6f),
             )
+        } else if (circle.action == TargetAction.TURBO_TAP) {
+            // Turbo tap: a small bolt over the key name, so it can be told from a plain tap button.
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                BoltIcon(color = Color.White, modifier = Modifier.size(diameterDp * 0.3f))
+                Text(
+                    text = circleGlyph(circle.label, circle.keycodes),
+                    style = CircleGlyphText,
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                )
+            }
         } else {
             Text(
                 text = circleGlyph(circle.label, circle.keycodes),
@@ -308,6 +320,24 @@ private fun PlacedCircle(
                 textAlign = TextAlign.Center,
             )
         }
+    }
+}
+
+/** A lightning bolt for turbo tap, drawn in code on a 24 x 24 grid so it looks the same everywhere. */
+@Composable
+private fun BoltIcon(color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val u = size.minDimension / 24f
+        val bolt = Path().apply {
+            moveTo(14f * u, 2f * u)
+            lineTo(5f * u, 14f * u)
+            lineTo(11f * u, 14f * u)
+            lineTo(10f * u, 22f * u)
+            lineTo(19f * u, 10f * u)
+            lineTo(13f * u, 10f * u)
+            close()
+        }
+        drawPath(bolt, color)
     }
 }
 
@@ -449,7 +479,7 @@ private fun DeleteLabelBox(
                     )
                 }
             }
-            if (sel != null && (showStepper || sel.action.isScroll || sel.action == TargetAction.MOUSE)) {
+            if (sel != null && (showStepper || sel.action.isScroll || sel.action == TargetAction.MOUSE || sel.action == TargetAction.TURBO_TAP)) {
                 Row(
                     modifier = Modifier.width(BOX_CONTENT_WIDTH_DP.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -504,6 +534,30 @@ private fun DeleteLabelBox(
                                 Text(text = "Up direction", style = EditorSettingName, color = Ink)
                                 StepperButton(symbol = "↻", onClick = { controller.turnSelectedMouseUp() })
                             }
+                        }
+                    }
+                    // Turbo tap only: Speed, in taps per second (1 to 11).
+                    if (sel.action == TargetAction.TURBO_TAP) {
+                        if (showStepper) {
+                            Box(
+                                modifier = Modifier
+                                    .width(1.dp)
+                                    .height(64.dp)
+                                    .background(Seam),
+                            )
+                        }
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            horizontalAlignment = Alignment.End,
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            CompactSetting(
+                                name = "Speed",
+                                valueText = "${sel.turboTapsPerSecond}",
+                                onMinus = { controller.stepSelectedTurboSpeed(false) },
+                                onPlus = { controller.stepSelectedTurboSpeed(true) },
+                            )
+                            Text(text = "taps a second", style = EditorCaption, color = Ink)
                         }
                     }
                     // Scroll buttons only: Distance and Speed, each right beside its buttons.
@@ -811,6 +865,19 @@ private fun SpecialPicker(onPick: (TargetAction) -> Unit, onCancel: () -> Unit) 
             ) {
                 MousePointerIcon(fill = InkSoft, modifier = Modifier.size(22.dp))
                 Text(text = "Mouse", style = EditorBody, color = Ink)
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
+                    .border(1.dp, DrawerDivider, RoundedCornerShape(10.dp))
+                    .tapGesture { onPick(TargetAction.TURBO_TAP) }
+                    .padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                BoltIcon(color = InkSoft, modifier = Modifier.size(22.dp))
+                Text(text = "Turbo tap", style = EditorBody, color = Ink)
             }
             Text(text = "Pick one, then press the button for it.", style = EditorCaption, color = InkFaint)
             Box(
