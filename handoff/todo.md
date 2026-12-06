@@ -65,9 +65,12 @@ Ideas the maintainer liked. Not planned yet; each needs its design agreed before
     3. Zoom out: two fingers start apart, one on each side of the pointer, and move toward each other until they meet at the pointer.
     4. Zoom in: the opposite. Two fingers start together at the pointer and spread apart.
     5. Settings: "Zoom distance" (how far apart the fingers get) and "Zoom speed" (how fast they move), in the mouse circle's box below the pointer Speed.
-    6. Direction auto-adjusts to fit the screen: side to side in the middle and along the top and bottom edges; up and down along the left and right edges; slanted toward the middle of the screen in the corners, so the zoom stays the same size everywhere. Check how the corners feel in testing.
-    7. Not continuous: one tap is one pinch, and holding does nothing extra. Every tap counts, so two quick taps give two zooms, one after the other.
-    8. Android runs one touch action at a time, so a pinch stops a scroll that is still moving, the same way a click does.
+    6. The pointer is never a finger. The two fingers always sit one on each side of the pointer, like a rod held in a loop, with the pointer in the loop. Away from the corners the rod is centered on the pointer. Its direction auto-adjusts to fit the screen: side to side in the middle and along the top and bottom edges; up and down along the left and right edges.
+    7. Corners: the rod slants toward the middle of the screen. Pushing the rod against the corner shoves more of it out the other side, so the near finger stays just on screen and the far finger goes farther. The pointer still sits between the two fingers, just closer to one end. Check how the corners feel in testing.
+    8. Zoom distance must go down to the smallest pinch a finger could do (like scroll Distance, where 1 is a tiny nudge). Apps ignore very small finger movements, so the smallest setting has to be just past that point. Fine-tune in testing.
+    9. Not continuous: one tap is one pinch, and holding does nothing extra. Every tap counts, so two quick taps give two zooms, one after the other.
+    10. Android runs one touch action at a time, so a pinch stops a scroll that is still moving, the same way a click does.
+    11. Rollback point: the git tag `before-pinch-zoom` marks the last commit before any pinch zoom code. Every pinch zoom code commit starts with "Pinch zoom:" so they can all be found and reverted together if the maintainer decides against the feature. The handoff notes stay.
 3. Swipe (special button): record a swipe path once, and pressing the button plays that swipe. For games that use swipes to dodge or attack.
 4. Hold toggle (special button): press once to put a finger down and hold it, press again to let go. For games where you hold to run or charge.
 5. Home and Recents: buttons for Android's Home and Recent apps, to go with the stick mouse's Back so a controller can run the whole tablet.
