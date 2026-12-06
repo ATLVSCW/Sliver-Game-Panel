@@ -199,11 +199,25 @@ class SliverAccessibilityService : AccessibilityService() {
 
     /** The stick mouse (see [MouseController]). Main thread only. */
     private val mouse by lazy {
-        MouseController(this, mainHandler) {
+        MouseController(
+            this,
+            mainHandler,
+            onPinchPause = { paused ->
+                pausedForPinch = paused
+                refreshStickListening()
+            },
+        ) {
             // Sliver's own touch replaces whatever was being sent, so held tap pointers are gone.
             if (heldPointers.isNotEmpty()) forgetAllPointers()
         }
     }
+
+    /**
+     * True while a pinch zoom is playing. Controller movement is not read then, because Android
+     * cancels a touch Sliver is sending as soon as any stick or trigger movement passes through.
+     * Main thread only.
+     */
+    private var pausedForPinch = false
 
     /** The active profile's mouse target, if any. */
     private fun mouseTarget(): Target? = activeProfileTargetsCache.firstOrNull { it.action == TargetAction.MOUSE }
@@ -252,14 +266,18 @@ class SliverAccessibilityService : AccessibilityService() {
                         mouseT.mouseZoomIn + mouseT.mouseZoomOut,
                 )
             )
-        val want = mappingActive && !editorOpen &&
+        val want = mappingActive && !editorOpen && !pausedForPinch &&
             (StickKeys.needsMovement(activeProfileTargetsCache.flatMap { it.keycodes }) || mouseNeedsMovement)
         if (want == listeningToSticks) return
         val info = serviceInfo ?: return
         info.motionEventSources = if (want) InputDevice.SOURCE_JOYSTICK else 0
         serviceInfo = info
         listeningToSticks = want
-        if (!want) releaseStickDirections()
+        if (!want) {
+            mouse.keepZoomHeld = pausedForPinch
+            releaseStickDirections()
+            mouse.keepZoomHeld = false
+        }
     }
 
     /** True while this service asks Android for key events. Main thread only. */
