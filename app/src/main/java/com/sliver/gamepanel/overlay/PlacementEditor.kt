@@ -742,6 +742,13 @@ private fun MouseMenu(controller: PlacementEditorController) {
                 MousePointerIcon(fill = InkSoft, modifier = Modifier.size(20.dp))
                 Text(text = "Mouse", style = EditorTitle, color = Ink)
             }
+            // Caveat, shown every time the menu opens (Android's rule; see refreshStickListening).
+            Text(
+                text = "Caveat: while the mouse is on, the sticks and D-pad only work in Sliver. " +
+                    "They won't reach your game or emulator. This is Android's rule.",
+                style = EditorCaption,
+                color = Ink,
+            )
             val stickText = when (controller.draftMouseStick) {
                 com.sliver.gamepanel.data.model.MouseStick.LEFT -> "Left stick"
                 com.sliver.gamepanel.data.model.MouseStick.RIGHT -> "Right stick"
