@@ -247,7 +247,10 @@ class SliverAccessibilityService : AccessibilityService() {
         val mouseT = mouseTarget()
         val mouseNeedsMovement = mouseT != null && (
             mouseT.mouseStick != null ||
-                StickKeys.needsMovement(mouseT.mouseLeftClick + mouseT.mouseRightClick + mouseT.mouseBack)
+                StickKeys.needsMovement(
+                    mouseT.mouseLeftClick + mouseT.mouseRightClick + mouseT.mouseBack +
+                        mouseT.mouseZoomIn + mouseT.mouseZoomOut,
+                )
             )
         val want = mappingActive && !editorOpen &&
             (StickKeys.needsMovement(activeProfileTargetsCache.flatMap { it.keycodes }) || mouseNeedsMovement)
@@ -318,7 +321,7 @@ class SliverAccessibilityService : AccessibilityService() {
 
     /** One press or release, from a key event or a stick direction. Returns true to consume it. */
     private fun handleInput(keyCode: Int, action: Int): Boolean {
-        // The stick mouse's own inputs (click, right click, back) go to it first.
+        // The stick mouse's own inputs (click, right click, back, zoom) go to it first.
         if (mouse.onKey(keyCode, action)) return true
         val decision = keyCaptureResolver.onKeyEvent(
             keyCode = keyCode,

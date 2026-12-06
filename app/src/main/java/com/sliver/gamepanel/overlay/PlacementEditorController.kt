@@ -14,6 +14,7 @@ import com.sliver.gamepanel.data.model.ScrollSettings
 import com.sliver.gamepanel.service.StickKeys
 import com.sliver.gamepanel.data.model.TargetAction
 import com.sliver.gamepanel.data.model.Target
+import com.sliver.gamepanel.data.model.ZoomSettings
 import java.util.UUID
 
 /**
@@ -46,9 +47,15 @@ class EditorCircle(
     val mouseBack: Set<Int> = emptySet(),
     mouseSpeed: Int = MouseSettings.DEFAULT_SPEED,
     mouseUpDirection: Int = 0,
+    val mouseZoomIn: Set<Int> = emptySet(),
+    val mouseZoomOut: Set<Int> = emptySet(),
+    mouseZoomDistance: Int = ZoomSettings.DEFAULT_DISTANCE,
+    mouseZoomSpeed: Int = ZoomSettings.DEFAULT_SPEED,
 ) {
     var mouseSpeed by mutableStateOf(mouseSpeed)
     var mouseUpDirection by mutableStateOf(mouseUpDirection)
+    var mouseZoomDistance by mutableStateOf(mouseZoomDistance)
+    var mouseZoomSpeed by mutableStateOf(mouseZoomSpeed)
     var scrollDistancePercent by mutableStateOf(scrollDistancePercent)
     var scrollSpeed by mutableStateOf(scrollSpeed)
     var centerXPx by mutableStateOf(centerXPx)
@@ -126,8 +133,8 @@ class PlacementEditorController(
 
     // ---- mouse setup menu ----
 
-    /** The four rows of the mouse setup menu. */
-    enum class MouseRow { MOVE, LEFT_CLICK, RIGHT_CLICK, BACK }
+    /** The rows of the mouse setup menu. */
+    enum class MouseRow { MOVE, LEFT_CLICK, RIGHT_CLICK, BACK, ZOOM_IN, ZOOM_OUT }
 
     /** True while the mouse setup menu is open. */
     var isMouseMenuOpen: Boolean by mutableStateOf(false)
@@ -145,6 +152,10 @@ class PlacementEditorController(
         private set
     var draftBack: Set<Int> by mutableStateOf(emptySet())
         private set
+    var draftZoomIn: Set<Int> by mutableStateOf(emptySet())
+        private set
+    var draftZoomOut: Set<Int> by mutableStateOf(emptySet())
+        private set
 
     /** "Mouse" picked from the Special list: open the setup menu with every row empty. */
     fun openMouseMenu() {
@@ -154,6 +165,8 @@ class PlacementEditorController(
         draftLeftClick = emptySet()
         draftRightClick = emptySet()
         draftBack = emptySet()
+        draftZoomIn = emptySet()
+        draftZoomOut = emptySet()
         mouseWaitingRow = null
         isMouseMenuOpen = true
     }
@@ -185,6 +198,8 @@ class PlacementEditorController(
             mouseLeftClick = draftLeftClick,
             mouseRightClick = draftRightClick,
             mouseBack = draftBack,
+            mouseZoomIn = draftZoomIn,
+            mouseZoomOut = draftZoomOut,
         )
     }
 
@@ -196,6 +211,8 @@ class PlacementEditorController(
             MouseRow.LEFT_CLICK -> draftLeftClick = keycodes
             MouseRow.RIGHT_CLICK -> draftRightClick = keycodes
             MouseRow.BACK -> draftBack = keycodes
+            MouseRow.ZOOM_IN -> draftZoomIn = keycodes
+            MouseRow.ZOOM_OUT -> draftZoomOut = keycodes
             MouseRow.MOVE, null -> Unit
         }
         capturePending.clear()
@@ -394,6 +411,8 @@ class PlacementEditorController(
         mouseLeftClick: Set<Int> = emptySet(),
         mouseRightClick: Set<Int> = emptySet(),
         mouseBack: Set<Int> = emptySet(),
+        mouseZoomIn: Set<Int> = emptySet(),
+        mouseZoomOut: Set<Int> = emptySet(),
     ) {
         val circle = EditorCircle(
             id = UUID.randomUUID().toString(),
@@ -408,6 +427,8 @@ class PlacementEditorController(
             mouseLeftClick = mouseLeftClick,
             mouseRightClick = mouseRightClick,
             mouseBack = mouseBack,
+            mouseZoomIn = mouseZoomIn,
+            mouseZoomOut = mouseZoomOut,
         )
         circles.add(circle)
         selectedId = circle.id
@@ -447,6 +468,18 @@ class PlacementEditorController(
     fun stepSelectedMouseSpeed(faster: Boolean) {
         val c = selected?.takeIf { it.action == TargetAction.MOUSE } ?: return
         c.mouseSpeed = MouseSettings.nextSpeed(c.mouseSpeed, if (faster) 1 else -1)
+    }
+
+    /** Mouse target: Zoom distance stepper (1 to 100, same steps as scroll Distance). */
+    fun stepSelectedZoomDistance(grow: Boolean) {
+        val c = selected?.takeIf { it.action == TargetAction.MOUSE } ?: return
+        c.mouseZoomDistance = ZoomSettings.nextDistance(c.mouseZoomDistance, if (grow) 1 else -1)
+    }
+
+    /** Mouse target: Zoom speed stepper (1 to 5). */
+    fun stepSelectedZoomSpeed(faster: Boolean) {
+        val c = selected?.takeIf { it.action == TargetAction.MOUSE } ?: return
+        c.mouseZoomSpeed = ZoomSettings.nextSpeed(c.mouseZoomSpeed, if (faster) 1 else -1)
     }
 
     /** Mouse target: "Up direction" turn button, a quarter turn clockwise each tap. */
@@ -510,6 +543,10 @@ class PlacementEditorController(
             mouseBack = c.mouseBack,
             mouseSpeed = c.mouseSpeed,
             mouseUpDirection = c.mouseUpDirection,
+            mouseZoomIn = c.mouseZoomIn,
+            mouseZoomOut = c.mouseZoomOut,
+            mouseZoomDistance = c.mouseZoomDistance,
+            mouseZoomSpeed = c.mouseZoomSpeed,
         )
     }
 
@@ -539,6 +576,10 @@ class PlacementEditorController(
             mouseBack = mouseBack,
             mouseSpeed = mouseSpeed,
             mouseUpDirection = mouseUpDirection,
+            mouseZoomIn = mouseZoomIn,
+            mouseZoomOut = mouseZoomOut,
+            mouseZoomDistance = mouseZoomDistance,
+            mouseZoomSpeed = mouseZoomSpeed,
         )
     }
 
