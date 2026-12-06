@@ -47,6 +47,12 @@ import kotlin.math.min
 class MouseController(
     private val service: AccessibilityService,
     private val mainHandler: Handler,
+    /**
+     * Called with true just before a pinch plays and false once it is over. While true the service
+     * stops reading controller movement: Android cancels a touch Sliver is sending as soon as any
+     * stick or trigger movement passes through, and a pinch is long enough for that to happen.
+     */
+    private val onPinchPause: (Boolean) -> Unit,
     /** Called before Sliver sends its own touch, since that cancels any held tap pointers. */
     private val onTakeOverTouch: () -> Unit,
 ) {
@@ -120,6 +126,13 @@ class MouseController(
                 backHeld = true
                 service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
             }
+            // A "held" left over from a pinch pause is forgotten after a moment, so a fresh press
+            // always zooms.
+            if (zoomHeldStaleAt != 0L && SystemClock.uptimeMillis() - zoomHeldStaleAt > ZOOM_HELD_STALE_MS) {
+                zoomHeldStaleAt = 0L
+                zoomInHeld = false
+                zoomOutHeld = false
+            }
             if (!zoomInHeld && t.mouseZoomIn.isNotEmpty() && downKeys.containsAll(t.mouseZoomIn)) {
                 zoomInHeld = true
                 requestZoom(zoomIn = true)
@@ -136,6 +149,13 @@ class MouseController(
             }
             if (rightHeld && keyCode in t.mouseRightClick) rightHeld = false
             if (backHeld && keyCode in t.mouseBack) backHeld = false
+            // A release made up by the pinch pause (the stick may still be held): keep zoom "held"
+            // so a held stick direction does not zoom again when reading starts back up.
+            if (keepZoomHeld && (keyCode in t.mouseZoomIn || keyCode in t.mouseZoomOut)) {
+                downKeys.add(keyCode)
+                zoomHeldStaleAt = SystemClock.uptimeMillis()
+                return true
+            }
             if (zoomInHeld && keyCode in t.mouseZoomIn) zoomInHeld = false
             if (zoomOutHeld && keyCode in t.mouseZoomOut) zoomOutHeld = false
         }
@@ -346,6 +366,12 @@ class MouseController(
     /** True while a pinch is playing (until it has finished and the fingers are up). */
     private var pinchRunning = false
 
+    /** Set by the service while it lets go of stick directions for a pinch pause. */
+    var keepZoomHeld: Boolean = false
+
+    /** When a zoom input was kept "held" through a pinch pause (0 = none). */
+    private var zoomHeldStaleAt = 0L
+
     /** Zoom presses waiting for the current pinch to finish (true = zoom in). */
     private val queuedZooms = ArrayDeque<Boolean>()
 
@@ -391,21 +417,38 @@ class MouseController(
             .addStroke(GestureDescription.StrokeDescription(line(p.aFrom, p.aTo), 0L, duration))
             .addStroke(GestureDescription.StrokeDescription(line(p.bFrom, p.bTo), 0L, duration))
             .build()
-        val started = service.dispatchGesture(gesture, null, mainHandler)
-        if (!started) {
-            Log.w(TAG, "Pinch zoom dispatchGesture returned false")
-            queuedZooms.clear()
-            return
-        }
+        // Stop the pointer and stop reading controller movement, then send the pinch a moment
+        // later, so no stick or trigger movement can cancel it.
+        stickX = 0f
+        stickY = 0f
         pinchRunning = true
-        mainHandler.postDelayed(pinchDone, duration + PINCH_GAP_MS)
+        onPinchPause(true)
+        pendingPinch = Runnable {
+            pendingPinch = null
+            val started = service.dispatchGesture(gesture, null, mainHandler)
+            if (!started) {
+                Log.w(TAG, "Pinch zoom dispatchGesture returned false")
+                queuedZooms.clear()
+                pinchDone.run()
+            } else {
+                mainHandler.postDelayed(pinchDone, duration + PINCH_GAP_MS)
+            }
+        }.also { mainHandler.postDelayed(it, PINCH_PAUSE_LEAD_MS) }
     }
+
+    /** The pinch waiting for the pause to take hold, if any. */
+    private var pendingPinch: Runnable? = null
 
     /** The pinch has finished: play the next waiting zoom, if any. */
     private val pinchDone = Runnable {
         pinchRunning = false
-        val next = queuedZooms.removeFirstOrNull() ?: return@Runnable
-        if (target != null) playPinch(next)
+        val next = queuedZooms.removeFirstOrNull()
+        if (next != null && target != null) {
+            playPinch(next)
+        } else {
+            queuedZooms.clear()
+            onPinchPause(false)
+        }
     }
 
     private fun line(from: PinchZoomMath.Point, to: PinchZoomMath.Point) = Path().apply {
@@ -429,8 +472,14 @@ class MouseController(
         zoomInHeld = false
         zoomOutHeld = false
         queuedZooms.clear()
-        pinchRunning = false
+        zoomHeldStaleAt = 0L
         mainHandler.removeCallbacks(pinchDone)
+        pendingPinch?.let { mainHandler.removeCallbacks(it) }
+        pendingPinch = null
+        if (pinchRunning) {
+            pinchRunning = false
+            onPinchPause(false)
+        }
         fingerDown = false
         mainHandler.removeCallbacks(dragStep)
         mainHandler.removeCallbacks(liftFinger)
@@ -550,6 +599,10 @@ class MouseController(
         private const val MIN_SPAN_MARGIN = 1.1f
         /** Pause after a pinch before the next one, so apps see the fingers lift in between. */
         private const val PINCH_GAP_MS = 80L
+        /** Wait after pausing controller movement before the pinch is sent, so the pause is in effect. */
+        private const val PINCH_PAUSE_LEAD_MS = 50L
+        /** How long a zoom input kept "held" through a pinch pause still counts as held. */
+        private const val ZOOM_HELD_STALE_MS = 400L
         /** First touch of a left click: same length as a tap button's touch. */
         private const val DOWN_MS = 60L
         /**
