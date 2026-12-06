@@ -53,3 +53,13 @@ Problems found in testing go to the top. Finished items move to `done.md`.
     19. "Up direction" (built): in the mouse circle's box under Speed, a bold arrow, the words "Up direction", and one turn button (↻). Each tap turns it a quarter turn clockwise (up, right, down, left), and the arrow turns to match. It is the way to push the stick to move the pointer up, so a controller can be held sideways like a remote (the maintainer's controller held that way uses right).
     20. The pointer's tip can reach every edge, so on the right and bottom edges the arrow's body goes off screen. The maintainer said that is fine as is.
 23. Maintainer: add screenshots for the front page.
+
+## Possible additions
+
+Ideas the maintainer liked. Not planned yet; each needs its design agreed before building.
+
+1. Turbo tap (special button): while the button is held, it taps its spot over and over at a set speed. Meant for games.
+2. Pinch zoom (part of the stick mouse): zoom in and zoom out at the pointer, for maps and PDFs. Would likely be two more rows in the mouse setup menu, next to Left click, Right click, and Back.
+3. Swipe (special button): record a swipe path once, and pressing the button plays that swipe. For games that use swipes to dodge or attack.
+4. Hold toggle (special button): press once to put a finger down and hold it, press again to let go. For games where you hold to run or charge.
+5. Home and Recents: buttons for Android's Home and Recent apps, to go with the stick mouse's Back so a controller can run the whole tablet.
