@@ -73,6 +73,14 @@ data class Target(
      * sideways, like a remote. See `PointerMath.turnStick`.
      */
     val mouseUpDirection: Int = 0,
+    /** Mouse targets only: the input for Zoom in (one two-finger spread at the pointer). Empty = not used. */
+    val mouseZoomIn: Set<Int> = emptySet(),
+    /** Mouse targets only: the input for Zoom out (one two-finger pinch at the pointer). Empty = not used. */
+    val mouseZoomOut: Set<Int> = emptySet(),
+    /** Mouse targets only: how much one zoom moves the fingers, 1 (the smallest pinch) to 100. */
+    val mouseZoomDistance: Int = ZoomSettings.DEFAULT_DISTANCE,
+    /** Mouse targets only: how fast one zoom plays, 1 (slowest) to 5 (fastest). */
+    val mouseZoomSpeed: Int = ZoomSettings.DEFAULT_SPEED,
 )
 
 /** Which stick moves the mouse pointer. A one-stick controller reports its stick as [LEFT]. */
@@ -84,6 +92,24 @@ object MouseSettings {
     const val DEFAULT_SPEED = 5
     const val MIN_SPEED = 1
     const val MAX_SPEED = 10
+
+    fun nextSpeed(current: Int, deltaSteps: Int): Int = (current + deltaSteps).coerceIn(MIN_SPEED, MAX_SPEED)
+}
+
+/**
+ * Limits for the mouse target's Zoom distance and Zoom speed steppers. Distance steps the same way
+ * as the scroll buttons' Distance (by 1 up to 10, then by 5). See `service/PinchZoomMath.kt`.
+ */
+object ZoomSettings {
+    const val DEFAULT_DISTANCE = 25
+    const val MIN_DISTANCE = 1
+    const val MAX_DISTANCE = 100
+
+    const val DEFAULT_SPEED = 3
+    const val MIN_SPEED = 1
+    const val MAX_SPEED = 5
+
+    fun nextDistance(current: Int, deltaSteps: Int): Int = ScrollSettings.nextDistance(current, deltaSteps)
 
     fun nextSpeed(current: Int, deltaSteps: Int): Int = (current + deltaSteps).coerceIn(MIN_SPEED, MAX_SPEED)
 }
@@ -105,7 +131,7 @@ enum class TargetAction {
 
     /**
      * The stick mouse: a stick moves a pointer Sliver draws, and its own inputs click, right click
-     * (long press), and go back. Its circle is only a placeholder; where it sits does not matter.
+     * (long press), go back, and zoom in or out (a two-finger pinch at the pointer). Its circle is only a placeholder; where it sits does not matter.
      * Its own [Target.keycodes] stay empty, so the normal button matching never fires it.
      */
     MOUSE,

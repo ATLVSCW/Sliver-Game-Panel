@@ -537,6 +537,34 @@ private fun DeleteLabelBox(
                     }
                 }
             }
+            // Mouse only: the pinch zoom settings get their own row under a thin line, since there
+            // is no room for them beside Size.
+            if (sel != null && sel.action == TargetAction.MOUSE) {
+                Column(
+                    modifier = Modifier.width(BOX_CONTENT_WIDTH_DP.dp),
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(1.dp)
+                            .background(Seam),
+                    )
+                    CompactSetting(
+                        name = "Zoom distance",
+                        valueText = "${sel.mouseZoomDistance}",
+                        onMinus = { controller.stepSelectedZoomDistance(false) },
+                        onPlus = { controller.stepSelectedZoomDistance(true) },
+                    )
+                    CompactSetting(
+                        name = "Zoom speed",
+                        valueText = "${sel.mouseZoomSpeed}",
+                        onMinus = { controller.stepSelectedZoomSpeed(false) },
+                        onPlus = { controller.stepSelectedZoomSpeed(true) },
+                    )
+                }
+            }
         }
     }
 }
@@ -676,6 +704,12 @@ private fun MouseMenu(controller: PlacementEditorController) {
             }
             MouseMenuRow("Back", controller.draftBack.glyphOrNull(), waiting == PlacementEditorController.MouseRow.BACK) {
                 controller.tapMouseRow(PlacementEditorController.MouseRow.BACK)
+            }
+            MouseMenuRow("Zoom in", controller.draftZoomIn.glyphOrNull(), waiting == PlacementEditorController.MouseRow.ZOOM_IN) {
+                controller.tapMouseRow(PlacementEditorController.MouseRow.ZOOM_IN)
+            }
+            MouseMenuRow("Zoom out", controller.draftZoomOut.glyphOrNull(), waiting == PlacementEditorController.MouseRow.ZOOM_OUT) {
+                controller.tapMouseRow(PlacementEditorController.MouseRow.ZOOM_OUT)
             }
             Row(
                 modifier = Modifier.padding(top = 4.dp),

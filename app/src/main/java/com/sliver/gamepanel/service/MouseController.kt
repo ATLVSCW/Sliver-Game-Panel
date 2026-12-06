@@ -15,6 +15,7 @@ import android.view.Choreographer
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.WindowManager
 import com.sliver.gamepanel.data.model.MouseStick
 import com.sliver.gamepanel.data.model.Target
@@ -35,7 +36,9 @@ import kotlin.math.min
  *    holding for a moment before moving picks an item up.
  * 3. Right click: a long press at the pointer.
  * 4. Back: Android's back action.
- * 5. The pointer fades to about a third visible after [FADE_AFTER_MS] without movement, and comes
+ * 5. Zoom in / Zoom out: one two-finger pinch around the pointer per press (see [PinchZoomMath]).
+ *    Presses made while a pinch is playing wait in line, up to [PinchZoomMath.MAX_QUEUED].
+ * 6. The pointer fades to about a third visible after [FADE_AFTER_MS] without movement, and comes
  *    back fully on any movement or click. It starts where it was last used and never leaves the
  *    screen. It is gone whenever the mouse is not active (see [setActive]).
  *
@@ -64,6 +67,8 @@ class MouseController(
     private var leftHeld = false
     private var rightHeld = false
     private var backHeld = false
+    private var zoomInHeld = false
+    private var zoomOutHeld = false
 
     // ---- left click finger ----
     /** True while a left-click finger is down (or about to be). */
@@ -93,7 +98,8 @@ class MouseController(
     /** True if [keyCode] is one of the mouse's inputs (so it should be consumed, not passed on). */
     fun ownsKey(keyCode: Int): Boolean {
         val t = target ?: return false
-        return keyCode in t.mouseLeftClick || keyCode in t.mouseRightClick || keyCode in t.mouseBack
+        return keyCode in t.mouseLeftClick || keyCode in t.mouseRightClick || keyCode in t.mouseBack ||
+            keyCode in t.mouseZoomIn || keyCode in t.mouseZoomOut
     }
 
     /** A press or release. Returns true if it belonged to the mouse and was used. */
@@ -114,6 +120,14 @@ class MouseController(
                 backHeld = true
                 service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
             }
+            if (!zoomInHeld && t.mouseZoomIn.isNotEmpty() && downKeys.containsAll(t.mouseZoomIn)) {
+                zoomInHeld = true
+                requestZoom(zoomIn = true)
+            }
+            if (!zoomOutHeld && t.mouseZoomOut.isNotEmpty() && downKeys.containsAll(t.mouseZoomOut)) {
+                zoomOutHeld = true
+                requestZoom(zoomIn = false)
+            }
         } else if (action == KeyEvent.ACTION_UP) {
             downKeys.remove(keyCode)
             if (leftHeld && keyCode in t.mouseLeftClick) {
@@ -122,6 +136,8 @@ class MouseController(
             }
             if (rightHeld && keyCode in t.mouseRightClick) rightHeld = false
             if (backHeld && keyCode in t.mouseBack) backHeld = false
+            if (zoomInHeld && keyCode in t.mouseZoomIn) zoomInHeld = false
+            if (zoomOutHeld && keyCode in t.mouseZoomOut) zoomOutHeld = false
         }
         return true
     }
@@ -325,6 +341,78 @@ class MouseController(
         service.dispatchGesture(GestureDescription.Builder().addStroke(stroke).build(), null, mainHandler)
     }
 
+    // ---- pinch zoom ----
+
+    /** True while a pinch is playing (until it has finished and the fingers are up). */
+    private var pinchRunning = false
+
+    /** Zoom presses waiting for the current pinch to finish (true = zoom in). */
+    private val queuedZooms = ArrayDeque<Boolean>()
+
+    /**
+     * A zoom press. One press is one pinch; holding does nothing extra. If a pinch is already
+     * playing, the press waits in line (at most [PinchZoomMath.MAX_QUEUED]; more are dropped) so
+     * two quick taps give two zooms, one after the other. Ignored while left click is held, since
+     * a pinch would cancel that finger.
+     */
+    private fun requestZoom(zoomIn: Boolean) {
+        if (fingerDown || fingerStroke != null) return
+        if (pinchRunning) {
+            if (queuedZooms.size < PinchZoomMath.MAX_QUEUED) queuedZooms.addLast(zoomIn)
+            return
+        }
+        playPinch(zoomIn)
+    }
+
+    /** Plays one pinch around the pointer where it is right now. */
+    private fun playPinch(zoomIn: Boolean) {
+        val t = target ?: return
+        wake()
+        onTakeOverTouch()
+        val (w, h) = screenSize()
+        val minSpan = ViewConfiguration.get(service).scaledMinimumScalingSpan * MIN_SPAN_MARGIN
+        val travel = PinchZoomMath.travelPx(
+            t.mouseZoomDistance,
+            PinchZoomMath.MIN_TRAVEL_DP * density,
+            min(w, h),
+        )
+        val p = PinchZoomMath.pinch(
+            pointerX = lastX,
+            pointerY = lastY,
+            zoomIn = zoomIn,
+            screenWidthPx = w,
+            screenHeightPx = h,
+            edgeMarginPx = PinchZoomMath.EDGE_MARGIN_DP * density,
+            minSpanPx = minSpan,
+            travelPx = travel,
+        )
+        val duration = PinchZoomMath.durationMs(t.mouseZoomSpeed)
+        val gesture = GestureDescription.Builder()
+            .addStroke(GestureDescription.StrokeDescription(line(p.aFrom, p.aTo), 0L, duration))
+            .addStroke(GestureDescription.StrokeDescription(line(p.bFrom, p.bTo), 0L, duration))
+            .build()
+        val started = service.dispatchGesture(gesture, null, mainHandler)
+        if (!started) {
+            Log.w(TAG, "Pinch zoom dispatchGesture returned false")
+            queuedZooms.clear()
+            return
+        }
+        pinchRunning = true
+        mainHandler.postDelayed(pinchDone, duration + PINCH_GAP_MS)
+    }
+
+    /** The pinch has finished: play the next waiting zoom, if any. */
+    private val pinchDone = Runnable {
+        pinchRunning = false
+        val next = queuedZooms.removeFirstOrNull() ?: return@Runnable
+        if (target != null) playPinch(next)
+    }
+
+    private fun line(from: PinchZoomMath.Point, to: PinchZoomMath.Point) = Path().apply {
+        moveTo(from.x, from.y)
+        lineTo(to.x, to.y)
+    }
+
     private fun flash() {
         val t = target ?: return
         if (flashEnabled) AppState.emitTapFlash(lastX, lastY, pointerHeightPx(t) / 2f)
@@ -338,6 +426,11 @@ class MouseController(
         leftHeld = false
         rightHeld = false
         backHeld = false
+        zoomInHeld = false
+        zoomOutHeld = false
+        queuedZooms.clear()
+        pinchRunning = false
+        mainHandler.removeCallbacks(pinchDone)
         fingerDown = false
         mainHandler.removeCallbacks(dragStep)
         mainHandler.removeCallbacks(liftFinger)
@@ -453,6 +546,10 @@ class MouseController(
         const val EDGE_FLIP_DELAY_MS = 800L
         const val EDGE_FLIP_REPEAT_MS = 1_000L
         const val EDGE_FLIP_SWIPE_MS = 250L
+        /** Fingers stay a little wider than Android's minimum pinch span, to be safe. */
+        private const val MIN_SPAN_MARGIN = 1.1f
+        /** Pause after a pinch before the next one, so apps see the fingers lift in between. */
+        private const val PINCH_GAP_MS = 80L
         /** First touch of a left click: same length as a tap button's touch. */
         private const val DOWN_MS = 60L
         /**
