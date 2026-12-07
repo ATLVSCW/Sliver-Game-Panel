@@ -83,6 +83,12 @@ data class Target(
     val mouseZoomSpeed: Int = ZoomSettings.DEFAULT_SPEED,
     /** Turbo tap targets only: taps per second while the button is held, 1 to 11. */
     val turboTapsPerSecond: Int = TurboSettings.DEFAULT_TAPS_PER_SECOND,
+    /** System buttons targets only: the input for Android's Home. Empty = not used. */
+    val systemHome: Set<Int> = emptySet(),
+    /** System buttons targets only: the input for Android's Recents (recent apps). Empty = not used. */
+    val systemRecents: Set<Int> = emptySet(),
+    /** System buttons targets only: the input for Android's Back. Empty = not used. */
+    val systemBack: Set<Int> = emptySet(),
 )
 
 /** Limits for the turbo tap target's Speed stepper. The number shown is taps per second. */
@@ -140,6 +146,7 @@ object ZoomSettings {
  * 3. [MOUSE]: the stick mouse (see below).
  * 4. [TURBO_TAP]: special button. While the button is held, it taps the target's spot over and over
  *    at the target's speed (taps per second). Letting go stops it.
+ * 5. [SYSTEM]: system buttons (Home, Recents, Back), see below.
  */
 @Serializable
 enum class TargetAction {
@@ -156,6 +163,12 @@ enum class TargetAction {
 
     /** Turbo tap: taps its spot again and again for as long as its button is held. */
     TURBO_TAP,
+
+    /**
+     * System buttons: its own inputs run Android's Home, Recents, and Back. Like the mouse, its
+     * circle is only a placeholder and its own [Target.keycodes] stay empty.
+     */
+    SYSTEM,
     ;
 
     val isScroll: Boolean get() = this == SCROLL_UP || this == SCROLL_DOWN

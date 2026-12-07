@@ -53,6 +53,9 @@ class EditorCircle(
     mouseZoomDistance: Int = ZoomSettings.DEFAULT_DISTANCE,
     mouseZoomSpeed: Int = ZoomSettings.DEFAULT_SPEED,
     turboTapsPerSecond: Int = TurboSettings.DEFAULT_TAPS_PER_SECOND,
+    val systemHome: Set<Int> = emptySet(),
+    val systemRecents: Set<Int> = emptySet(),
+    val systemBack: Set<Int> = emptySet(),
 ) {
     var turboTapsPerSecond by mutableStateOf(turboTapsPerSecond)
     var mouseSpeed by mutableStateOf(mouseSpeed)
@@ -224,6 +227,78 @@ class PlacementEditorController(
         mouseWaitingRow = null
     }
 
+    // ---- system buttons setup menu ----
+
+    /** The rows of the system buttons setup menu. */
+    enum class SystemRow { HOME, RECENTS, BACK }
+
+    /** True while the system buttons setup menu is open. */
+    var isSystemMenuOpen: Boolean by mutableStateOf(false)
+        private set
+
+    /** The row waiting for its input, or null. */
+    var systemWaitingRow: SystemRow? by mutableStateOf(null)
+        private set
+
+    var draftSystemHome: Set<Int> by mutableStateOf(emptySet())
+        private set
+    var draftSystemRecents: Set<Int> by mutableStateOf(emptySet())
+        private set
+    var draftSystemBack: Set<Int> by mutableStateOf(emptySet())
+        private set
+
+    /** "System buttons" picked from the Special list: open the setup menu with every row empty. */
+    fun openSystemMenu() {
+        isSpecialPickerOpen = false
+        if (isCapturing) cancelCapture()
+        draftSystemHome = emptySet()
+        draftSystemRecents = emptySet()
+        draftSystemBack = emptySet()
+        systemWaitingRow = null
+        isSystemMenuOpen = true
+    }
+
+    /** A row was tapped: wait for its input (any button, key, or direction). */
+    fun tapSystemRow(row: SystemRow) {
+        capturePending.clear()
+        captureDown.clear()
+        systemWaitingRow = row
+        isCapturing = true
+    }
+
+    /** Cancel: close the menu, nothing added. */
+    fun cancelSystemMenu() {
+        cancelCapture()
+        isSystemMenuOpen = false
+    }
+
+    /** Done: place the system buttons circle with whatever rows were set, and close the menu. */
+    fun finishSystemMenu() {
+        cancelCapture()
+        isSystemMenuOpen = false
+        if (draftSystemHome.isEmpty() && draftSystemRecents.isEmpty() && draftSystemBack.isEmpty()) return
+        addCircle(
+            keycodes = emptySet(),
+            action = TargetAction.SYSTEM,
+            systemHome = draftSystemHome,
+            systemRecents = draftSystemRecents,
+            systemBack = draftSystemBack,
+        )
+    }
+
+    private fun finishSystemRow(keycodes: Set<Int>) {
+        when (systemWaitingRow) {
+            SystemRow.HOME -> draftSystemHome = keycodes
+            SystemRow.RECENTS -> draftSystemRecents = keycodes
+            SystemRow.BACK -> draftSystemBack = keycodes
+            null -> Unit
+        }
+        capturePending.clear()
+        captureDown.clear()
+        isCapturing = false
+        systemWaitingRow = null
+    }
+
     /** Live toolbar top-left position in px, finger-draggable by its handle. */
     var toolbarXPx: Float by mutableStateOf(0f)
         private set
@@ -310,6 +385,10 @@ class PlacementEditorController(
             openMouseMenu()
             return
         }
+        if (action == TargetAction.SYSTEM) {
+            openSystemMenu()
+            return
+        }
         isSpecialPickerOpen = false
         pendingAction = action
         capturePending.clear()
@@ -324,6 +403,7 @@ class PlacementEditorController(
         isCapturing = false
         pendingAction = TargetAction.TAP
         mouseWaitingRow = null
+        systemWaitingRow = null
     }
 
     /**
@@ -399,6 +479,10 @@ class PlacementEditorController(
             finishMouseRow(keycodes)
             return
         }
+        if (systemWaitingRow != null) {
+            finishSystemRow(keycodes)
+            return
+        }
         capturePending.clear()
         captureDown.clear()
         isCapturing = false
@@ -416,6 +500,9 @@ class PlacementEditorController(
         mouseBack: Set<Int> = emptySet(),
         mouseZoomIn: Set<Int> = emptySet(),
         mouseZoomOut: Set<Int> = emptySet(),
+        systemHome: Set<Int> = emptySet(),
+        systemRecents: Set<Int> = emptySet(),
+        systemBack: Set<Int> = emptySet(),
     ) {
         val circle = EditorCircle(
             id = UUID.randomUUID().toString(),
@@ -432,6 +519,9 @@ class PlacementEditorController(
             mouseBack = mouseBack,
             mouseZoomIn = mouseZoomIn,
             mouseZoomOut = mouseZoomOut,
+            systemHome = systemHome,
+            systemRecents = systemRecents,
+            systemBack = systemBack,
         )
         circles.add(circle)
         selectedId = circle.id
@@ -557,6 +647,9 @@ class PlacementEditorController(
             mouseZoomDistance = c.mouseZoomDistance,
             mouseZoomSpeed = c.mouseZoomSpeed,
             turboTapsPerSecond = c.turboTapsPerSecond,
+            systemHome = c.systemHome,
+            systemRecents = c.systemRecents,
+            systemBack = c.systemBack,
         )
     }
 
@@ -591,6 +684,9 @@ class PlacementEditorController(
             mouseZoomDistance = mouseZoomDistance,
             mouseZoomSpeed = mouseZoomSpeed,
             turboTapsPerSecond = turboTapsPerSecond,
+            systemHome = systemHome,
+            systemRecents = systemRecents,
+            systemBack = systemBack,
         )
     }
 

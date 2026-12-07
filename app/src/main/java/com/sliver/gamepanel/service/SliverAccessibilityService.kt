@@ -206,6 +206,18 @@ class SliverAccessibilityService : AccessibilityService() {
         }
     }
 
+    /** Decides when the system buttons fire (see [SystemButtonsResolver]). Main thread only. */
+    private val systemButtons = SystemButtonsResolver()
+
+    /**
+     * The active profile's system buttons target, or null while mapping is off or the button-placing
+     * screen or a drawer text box is open (so those keys work normally there).
+     */
+    private fun systemTarget(): Target? {
+        if (!mappingActive || AppState.isPlacementEditorOpen.value || AppState.isShelfTextInputOpen.value) return null
+        return activeProfileTargetsCache.firstOrNull { it.action == TargetAction.SYSTEM }
+    }
+
     /** The active profile's mouse target, if any. */
     private fun mouseTarget(): Target? = activeProfileTargetsCache.firstOrNull { it.action == TargetAction.MOUSE }
 
@@ -254,7 +266,11 @@ class SliverAccessibilityService : AccessibilityService() {
                 )
             )
         val want = mappingActive && !editorOpen &&
-            (StickKeys.needsMovement(activeProfileTargetsCache.flatMap { it.keycodes }) || mouseNeedsMovement)
+            (
+                StickKeys.needsMovement(
+                    activeProfileTargetsCache.flatMap { it.keycodes + it.systemHome + it.systemRecents + it.systemBack },
+                ) || mouseNeedsMovement
+                )
         if (want == listeningToSticks) return
         val info = serviceInfo ?: return
         info.motionEventSources = if (want) InputDevice.SOURCE_JOYSTICK else 0
@@ -325,6 +341,15 @@ class SliverAccessibilityService : AccessibilityService() {
     private fun handleInput(keyCode: Int, action: Int): Boolean {
         // The stick mouse's own inputs (click, right click, back, zoom) go to it first.
         if (mouse.onKey(keyCode, action)) return true
+        // Then the system buttons (Home, Recents, Back), while mapping is on and nothing is being edited.
+        val systemDecision = systemButtons.onKey(systemTarget(), keyCode, action)
+        when (systemDecision.fire) {
+            SystemButtonsResolver.SystemAction.HOME -> performGlobalAction(GLOBAL_ACTION_HOME)
+            SystemButtonsResolver.SystemAction.RECENTS -> performGlobalAction(GLOBAL_ACTION_RECENTS)
+            SystemButtonsResolver.SystemAction.BACK -> performGlobalAction(GLOBAL_ACTION_BACK)
+            null -> Unit
+        }
+        if (systemDecision.consume) return true
         val decision = keyCaptureResolver.onKeyEvent(
             keyCode = keyCode,
             action = action,

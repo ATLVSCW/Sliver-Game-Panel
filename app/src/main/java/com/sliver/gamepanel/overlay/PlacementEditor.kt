@@ -194,12 +194,16 @@ fun PlacementEditor(
             )
         }
 
-        if (controller.isCapturing && !controller.isMouseMenuOpen) {
+        if (controller.isCapturing && !controller.isMouseMenuOpen && !controller.isSystemMenuOpen) {
             PromptBubble(onCancel = { controller.cancelCapture() })
         }
 
         if (controller.isMouseMenuOpen) {
             MouseMenu(controller)
+        }
+
+        if (controller.isSystemMenuOpen) {
+            SystemMenu(controller)
         }
 
         if (controller.isSpecialPickerOpen) {
@@ -299,6 +303,9 @@ private fun PlacedCircle(
                 color = Color.White,
                 modifier = Modifier.size(diameterDp * 0.6f),
             )
+        } else if (circle.action == TargetAction.SYSTEM && circle.label.isBlank()) {
+            // System buttons circle: a drawn house, since it has no single key name.
+            HomeIcon(color = Color.White, modifier = Modifier.size(diameterDp * 0.55f))
         } else if (circle.action == TargetAction.TURBO_TAP) {
             // Turbo tap: a small bolt over the key name, so it can be told from a plain tap button.
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -320,6 +327,29 @@ private fun PlacedCircle(
                 textAlign = TextAlign.Center,
             )
         }
+    }
+}
+
+/** A house for the system buttons, drawn in code on a 24 x 24 grid. */
+@Composable
+private fun HomeIcon(color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val u = size.minDimension / 24f
+        val house = Path().apply {
+            moveTo(12f * u, 3f * u)
+            lineTo(2.5f * u, 11.5f * u)
+            lineTo(5.5f * u, 11.5f * u)
+            lineTo(5.5f * u, 21f * u)
+            lineTo(10f * u, 21f * u)
+            lineTo(10f * u, 15f * u)
+            lineTo(14f * u, 15f * u)
+            lineTo(14f * u, 21f * u)
+            lineTo(18.5f * u, 21f * u)
+            lineTo(18.5f * u, 11.5f * u)
+            lineTo(21.5f * u, 11.5f * u)
+            close()
+        }
+        drawPath(house, color)
     }
 }
 
@@ -804,6 +834,68 @@ private fun MouseMenu(controller: PlacementEditorController) {
 
 private fun Set<Int>.glyphOrNull(): String? = if (isEmpty()) null else circleGlyph("", this)
 
+// ---- system buttons setup menu ----
+
+/**
+ * System buttons setup menu: tap a row, then press the input for it. Done places the circle; rows
+ * left empty are not used.
+ */
+@Composable
+private fun SystemMenu(controller: PlacementEditorController) {
+    val waiting = controller.systemWaitingRow
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Column(
+            modifier = Modifier
+                .width(320.dp)
+                .frostedPill()
+                .border(1.dp, Spectral.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
+                .padding(horizontal = 18.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                HomeIcon(color = InkSoft, modifier = Modifier.size(20.dp))
+                Text(text = "System buttons", style = EditorTitle, color = Ink)
+            }
+            Text(text = "Set one, two, or all three.", style = EditorCaption, color = Ink)
+            MouseMenuRow("Home", controller.draftSystemHome.glyphOrNull(), waiting == PlacementEditorController.SystemRow.HOME) {
+                controller.tapSystemRow(PlacementEditorController.SystemRow.HOME)
+            }
+            MouseMenuRow("Recents", controller.draftSystemRecents.glyphOrNull(), waiting == PlacementEditorController.SystemRow.RECENTS) {
+                controller.tapSystemRow(PlacementEditorController.SystemRow.RECENTS)
+            }
+            MouseMenuRow("Back", controller.draftSystemBack.glyphOrNull(), waiting == PlacementEditorController.SystemRow.BACK) {
+                controller.tapSystemRow(PlacementEditorController.SystemRow.BACK)
+            }
+            Row(
+                modifier = Modifier.padding(top = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .background(EditorButtonFill, RoundedCornerShape(10.dp))
+                        .border(1.dp, DrawerDivider, RoundedCornerShape(10.dp))
+                        .tapGesture { controller.cancelSystemMenu() },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(text = "Cancel", style = EditorBody, color = VioletRich)
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .background(Spectral, RoundedCornerShape(10.dp))
+                        .tapGesture { controller.finishSystemMenu() },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(text = "Done", style = EditorTitle, color = Color.White)
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun MouseMenuRow(
     name: String,
@@ -885,6 +977,19 @@ private fun SpecialPicker(onPick: (TargetAction) -> Unit, onCancel: () -> Unit) 
             ) {
                 BoltIcon(color = InkSoft, modifier = Modifier.size(22.dp))
                 Text(text = "Turbo tap", style = EditorBody, color = Ink)
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
+                    .border(1.dp, DrawerDivider, RoundedCornerShape(10.dp))
+                    .tapGesture { onPick(TargetAction.SYSTEM) }
+                    .padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                HomeIcon(color = InkSoft, modifier = Modifier.size(22.dp))
+                Text(text = "Home, Recents, Back", style = EditorBody, color = Ink)
             }
             Text(text = "Pick one, then press the button for it.", style = EditorCaption, color = InkFaint)
             Box(
