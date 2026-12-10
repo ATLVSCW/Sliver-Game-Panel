@@ -112,7 +112,7 @@ jobs:
             gh release create "$TAG" "$APK_FILE" \
               --target "$GITHUB_SHA" \
               --title "$TITLE" \
-              --generate-notes \
+              --notes "" \
               --latest
           else
             gh release create "$TAG" "$APK_FILE" \

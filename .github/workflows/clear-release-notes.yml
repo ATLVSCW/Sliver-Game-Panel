@@ -1,0 +1,23 @@
+name: Clear release notes
+
+# Manual only. Empties the notes text of one release (the downloads stay).
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag, like official-1 or build-18"
+        required: true
+        default: official-1
+
+permissions:
+  contents: write
+
+jobs:
+  clear:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Clear the notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes ""
