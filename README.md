@@ -1,6 +1,6 @@
 # Sliver Game Panel
 
-Sliver Game Panel is a lightweight overlay for Android tablets. A thin line sits on the edge of the screen. Pull it out and a side drawer opens with live CPU, GPU, and battery temperatures, FPS, and RAM. It is useful for game mapping (like save state or load state buttons), as a controller stick mouse, for temperature alerts, for flashcard apps, and for scrolling media. It is built on the Snapdragon Samsung Galaxy Tab S9+. It is fully offline and needs no root, Shizuku, ADB, or Internet permission.
+Sliver Game Panel is a lightweight overlay for Android tablets. A thin line sits on the edge of the screen. Pull it out and a side drawer opens with live CPU, GPU, and battery temperatures, FPS, and RAM (or a heat reading on non-Snapdragon tablets). It is useful for game mapping (like save state or load state buttons), as a controller stick mouse, for temperature alerts, for flashcard apps, and for scrolling media. It is built on the Snapdragon Samsung Galaxy Tab S9+. It is fully offline and needs no root, Shizuku, ADB, or Internet permission.
 
 Sliver Game Panel is a work in progress. New features are added often, and some are still being fine-tuned.
 
@@ -18,7 +18,7 @@ Sliver Game Panel is a work in progress. New features are added often, and some 
 10. **Mapping on/off switch.** Turn mapping off without losing anything. When it is off, your controller buttons and keyboard keys go straight to the app, so you can type normally.
 11. **Portrait and landscape.** Spots are saved for each orientation. A spot placed in landscape is paused in portrait instead of tapping the wrong place.
 12. **Quick settings tile.** Turn Sliver Game Panel on or off from the quick settings pull-down, over any app. If it was on, it comes back on after a restart.
-13. **Heat reading.** On tablets that block the chip temperatures (such as MediaTek tablets), a Heat row shows how close the tablet is to slowing down, using Android's own thermal status.
+13. **Heat reading.** On non-Snapdragon tablets that block the chip temperatures, a Heat row shows how close the tablet is to slowing down, using Android's own thermal status.
 14. **Tap flash.** An optional flash on screen each time a mapped button taps, so you can see it worked.
 15. **Special buttons.** Extra button types from "+ Special":
     1. **Scroll up and scroll down.** Smooth scrolling for books, PDFs, and flashcards. Set how far and how fast.
@@ -29,7 +29,7 @@ Sliver Game Panel is a work in progress. New features are added often, and some 
 ## Device support
 
 1. Sliver Game Panel is built and tested on the Snapdragon Samsung Galaxy Tab S9+ (One UI 8, Android 16).
-2. On other chips or devices, the chip temperatures may not be readable. The Heat reading is shown instead (for example on MediaTek tablets). It stays hidden on Snapdragon, where the real temperatures can be read. Everything else still works.
+2. On other chips or devices, the chip temperatures may not be readable, so the Heat reading is shown instead. Everything else still works.
 3. Needs Android 12 or newer. Mapping stick and D-pad directions, and the stick mouse, need Android 14 or newer.
 4. Total RAM will read lower than the number on the box. A 12 GB tablet usually shows about 10 GB. That memory is not missing. Part of it is set aside at startup for the modem, GPU, display, and security chip, and Android never sees it.
 5. While a profile uses the stick mouse or any stick or D-pad direction, the sticks and D-pad only work in Sliver Game Panel and do not reach the game. This is an Android rule. For games, use a profile with only buttons mapped.
@@ -45,10 +45,6 @@ Sliver Game Panel has no Internet permission and makes no network requests. Noth
 ## Accessibility
 
 Because the accessibility service turns controller buttons into screen taps and system actions, it may also help people who need spare buttons mapped to on-screen actions. If you have an idea for an accessibility use, or any other ideas or requests, please reach out using the contact under Contributors.
-
-## Getting it
-
-Downloads are posted on this repo's Releases page. Test builds are marked as pre-releases and named "Build 1", "Build 2", and so on. Official releases are named "Official Release 1", "Official Release 2", and so on. Both install over each other.
 
 ## License
 
