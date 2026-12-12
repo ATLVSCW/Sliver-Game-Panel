@@ -89,7 +89,33 @@ data class Target(
     val systemRecents: Set<Int> = emptySet(),
     /** System buttons targets only: the input for Android's Back. Empty = not used. */
     val systemBack: Set<Int> = emptySet(),
+    /** Swipe targets only: the input for Swipe left (the finger moves left). Empty = not used. */
+    val swipeLeft: Set<Int> = emptySet(),
+    /** Swipe targets only: the input for Swipe right (the finger moves right). Empty = not used. */
+    val swipeRight: Set<Int> = emptySet(),
+    /** Swipe targets only: how long one swipe is, 1 (a tiny nudge) to 100 (most of the screen's width). */
+    val swipeDistance: Int = SwipeSettings.DEFAULT_DISTANCE,
+    /** Swipe targets only: how fast one swipe plays, 1 (slowest) to 5 (fastest). */
+    val swipeSpeed: Int = SwipeSettings.DEFAULT_SPEED,
 )
+
+/**
+ * Limits for the swipe target's Distance and Speed steppers. Distance steps the same way as the
+ * scroll buttons' Distance (by 1 up to 10, then by 5). See `service/SwipeGestureMath.kt`.
+ */
+object SwipeSettings {
+    const val DEFAULT_DISTANCE = 40
+    const val MIN_DISTANCE = 1
+    const val MAX_DISTANCE = 100
+
+    const val DEFAULT_SPEED = 3
+    const val MIN_SPEED = 1
+    const val MAX_SPEED = 5
+
+    fun nextDistance(current: Int, deltaSteps: Int): Int = ScrollSettings.nextDistance(current, deltaSteps)
+
+    fun nextSpeed(current: Int, deltaSteps: Int): Int = (current + deltaSteps).coerceIn(MIN_SPEED, MAX_SPEED)
+}
 
 /** Limits for the turbo tap target's Speed stepper. The number shown is taps per second. */
 object TurboSettings {
@@ -147,6 +173,8 @@ object ZoomSettings {
  * 4. [TURBO_TAP]: special button. While the button is held, it taps the target's spot over and over
  *    at the target's speed (taps per second). Letting go stops it.
  * 5. [SYSTEM]: system buttons (Home, Recents, Back), see below.
+ * 6. [SCREENSHOT]: special button. One press takes a screenshot (Android's own screenshot action).
+ * 7. [SWIPE]: swipe left and swipe right, see below.
  */
 @Serializable
 enum class TargetAction {
@@ -169,6 +197,18 @@ enum class TargetAction {
      * circle is only a placeholder and its own [Target.keycodes] stay empty.
      */
     SYSTEM,
+
+    /**
+     * Screenshot: one press of its button takes a screenshot. Its circle is only a placeholder;
+     * where it sits does not matter. Holding does nothing extra.
+     */
+    SCREENSHOT,
+
+    /**
+     * Swipe left and swipe right: its own inputs each do one sideways swipe through the circle's
+     * spot. Either row can be left empty. Its own [Target.keycodes] stay empty, like the mouse's.
+     */
+    SWIPE,
     ;
 
     val isScroll: Boolean get() = this == SCROLL_UP || this == SCROLL_DOWN

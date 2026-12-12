@@ -218,18 +218,65 @@ class SliverAccessibilityService : AccessibilityService() {
         return activeProfileTargetsCache.firstOrNull { it.action == TargetAction.SYSTEM }
     }
 
+    /** Decides when the swipe circles swipe (see [SwipeButtonsResolver]). Main thread only. */
+    private val swipeButtons = SwipeButtonsResolver()
+
+    /**
+     * The active profile's swipe targets, or none while mapping is off or the button-placing screen
+     * or a drawer text box is open (so those keys work normally there).
+     */
+    private fun swipeTargets(): List<Target> {
+        if (!mappingActive || AppState.isPlacementEditorOpen.value || AppState.isShelfTextInputOpen.value) return emptyList()
+        return activeProfileTargetsCache.filter { it.action == TargetAction.SWIPE }
+    }
+
+    /**
+     * One sideways swipe through a swipe circle's spot: finger down, straight move, finger up. A
+     * circle with no placement for the current orientation does nothing. Like a scroll, this new
+     * gesture replaces whatever was being sent, so held tap pointers are dropped.
+     */
+    private fun sendSwipe(fire: SwipeButtonsResolver.Fire) {
+        val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val placement = TapDispatchResolver.placementForOrientation(fire.target, landscape) ?: return
+        val metrics = resources.displayMetrics
+        val point = TapDispatchResolver.tapPointPx(
+            placement = placement,
+            screenWidthPx = metrics.widthPixels.toFloat(),
+            screenHeightPx = metrics.heightPixels.toFloat(),
+        )
+        val line = SwipeGestureMath.swipeLine(
+            toLeft = fire.toLeft,
+            centerXPx = point.xPx,
+            screenWidthPx = metrics.widthPixels.toFloat(),
+            distance = fire.target.swipeDistance,
+            speed = fire.target.swipeSpeed,
+            density = metrics.density,
+        )
+        mainHandler.post {
+            if (heldPointers.isNotEmpty()) forgetAllPointers()
+            val path = Path().apply {
+                moveTo(line.startXPx, point.yPx)
+                lineTo(line.endXPx, point.yPx)
+            }
+            val stroke = GestureDescription.StrokeDescription(path, 0L, line.durationMs)
+            val started = dispatchGesture(GestureDescription.Builder().addStroke(stroke).build(), null, null)
+            if (!started) Log.w(TAG, "Swipe dispatchGesture returned false for target=${fire.target.id}")
+        }
+    }
+
     /** The active profile's mouse target, if any. */
     private fun mouseTarget(): Target? = activeProfileTargetsCache.firstOrNull { it.action == TargetAction.MOUSE }
 
     /**
      * Shows or hides the stick mouse. It is on only while mapping is on, the active profile has a
-     * mouse, and the button-placing screen, the drawer, and the drawer's text boxes are all closed.
+     * mouse, and the button-placing screen and the drawer's text boxes are closed. It stays on while
+     * the drawer is open, so the pointer can be used on the drawer too (its window sits above the
+     * drawer); it pauses only while a drawer text box is being typed in, so keys go to the box.
      */
     private fun refreshMouse() {
         val allowed = mappingActive &&
             !AppState.isPlacementEditorOpen.value &&
-            !AppState.isShelfTextInputOpen.value &&
-            !AppState.isShelfVisible.value
+            !AppState.isShelfTextInputOpen.value
         mouse.flashEnabled = confirmationFlashEnabledCache
         mouse.setActive(if (allowed) mouseTarget() else null)
     }
@@ -268,7 +315,9 @@ class SliverAccessibilityService : AccessibilityService() {
         val want = mappingActive && !editorOpen &&
             (
                 StickKeys.needsMovement(
-                    activeProfileTargetsCache.flatMap { it.keycodes + it.systemHome + it.systemRecents + it.systemBack },
+                    activeProfileTargetsCache.flatMap {
+                        it.keycodes + it.systemHome + it.systemRecents + it.systemBack + it.swipeLeft + it.swipeRight
+                    },
                 ) || mouseNeedsMovement
                 )
         if (want == listeningToSticks) return
@@ -350,6 +399,10 @@ class SliverAccessibilityService : AccessibilityService() {
             null -> Unit
         }
         if (systemDecision.consume) return true
+        // Then the swipe circles (Swipe left, Swipe right), under the same conditions.
+        val swipeDecision = swipeButtons.onKey(swipeTargets(), keyCode, action)
+        swipeDecision.fire.forEach { sendSwipe(it) }
+        if (swipeDecision.consume) return true
         val decision = keyCaptureResolver.onKeyEvent(
             keyCode = keyCode,
             action = action,
@@ -419,6 +472,12 @@ class SliverAccessibilityService : AccessibilityService() {
      * doc's "Tap dispatch" section for the threading/orientation reasoning.
      */
     private fun onBoundTargetFired(target: Target) {
+        if (target.action == TargetAction.SCREENSHOT) {
+            // The circle is only a placeholder, so this works in either orientation. Posted to the
+            // main thread, like every gesture, to keep the key-dispatch thread free.
+            mainHandler.post { performGlobalAction(GLOBAL_ACTION_TAKE_SCREENSHOT) }
+            return
+        }
         val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         val placement = TapDispatchResolver.placementForOrientation(target, landscape)
         if (placement == null) {

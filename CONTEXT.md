@@ -93,7 +93,7 @@ HTML mockups were retired from the repo on 2026-12-02.
   `OverlayService.openPlacementEditor` and passed into `PlacementEditor`.
 - **Screen adapter / Key adapter** — the placement editor. "Key adapter" is the drawer button
   that launches it; it opens the floating **mapping toolbar** over the game for placing circles.
-- **Special button** — a mapped target that does something other than a tap. Today: **scroll up** and **scroll down** (`TargetAction`), added with the toolbar's "+ Special" button. A press does one slow, smooth swipe of the target's Distance at its spot; holding keeps scrolling.
+- **Special button** — a mapped target that does something other than a tap. Today: **scroll up** and **scroll down** (`TargetAction`), added with the toolbar's "+ Special" button. A press does one slow, smooth swipe of the target's Distance at its spot; holding keeps scrolling. Later specials: the stick mouse, turbo tap, system buttons (Home, Recents, Back), swipe left and swipe right (one sideways swipe at the circle's spot per press), and screenshot.
 - **Mapping toolbar** — the small, movable floating bar shown over the game during editing
   (add-button control, Done). Disappears when editing ends.
 - **Mapping on/off toggle** — a single switch that enables/disables the active profile's

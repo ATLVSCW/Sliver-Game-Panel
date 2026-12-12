@@ -11,6 +11,7 @@ import com.sliver.gamepanel.data.model.Profile
 import com.sliver.gamepanel.data.model.MouseSettings
 import com.sliver.gamepanel.data.model.MouseStick
 import com.sliver.gamepanel.data.model.ScrollSettings
+import com.sliver.gamepanel.data.model.SwipeSettings
 import com.sliver.gamepanel.service.StickKeys
 import com.sliver.gamepanel.data.model.TargetAction
 import com.sliver.gamepanel.data.model.Target
@@ -56,6 +57,10 @@ class EditorCircle(
     systemHome: Set<Int> = emptySet(),
     systemRecents: Set<Int> = emptySet(),
     systemBack: Set<Int> = emptySet(),
+    swipeLeft: Set<Int> = emptySet(),
+    swipeRight: Set<Int> = emptySet(),
+    swipeDistance: Int = SwipeSettings.DEFAULT_DISTANCE,
+    swipeSpeed: Int = SwipeSettings.DEFAULT_SPEED,
 ) {
     var turboTapsPerSecond by mutableStateOf(turboTapsPerSecond)
     // Button bindings of a mouse or system buttons circle; changed by "Edit buttons".
@@ -68,6 +73,10 @@ class EditorCircle(
     var systemHome by mutableStateOf(systemHome)
     var systemRecents by mutableStateOf(systemRecents)
     var systemBack by mutableStateOf(systemBack)
+    var swipeLeft by mutableStateOf(swipeLeft)
+    var swipeRight by mutableStateOf(swipeRight)
+    var swipeDistance by mutableStateOf(swipeDistance)
+    var swipeSpeed by mutableStateOf(swipeSpeed)
     var mouseSpeed by mutableStateOf(mouseSpeed)
     var mouseUpDirection by mutableStateOf(mouseUpDirection)
     var mouseZoomDistance by mutableStateOf(mouseZoomDistance)
@@ -369,6 +378,98 @@ class PlacementEditorController(
         systemWaitingRow = null
     }
 
+    // ---- swipe left and swipe right setup menu ----
+
+    /** The rows of the swipe setup menu. */
+    enum class SwipeRow { LEFT, RIGHT }
+
+    /** True while the swipe setup menu is open. */
+    var isSwipeMenuOpen: Boolean by mutableStateOf(false)
+        private set
+
+    /** The row waiting for its input, or null. */
+    var swipeWaitingRow: SwipeRow? by mutableStateOf(null)
+        private set
+
+    var draftSwipeLeft: Set<Int> by mutableStateOf(emptySet())
+        private set
+    var draftSwipeRight: Set<Int> by mutableStateOf(emptySet())
+        private set
+
+    /** Id of the swipe circle being edited, or null when placing a new one. */
+    var editingSwipeId: String? by mutableStateOf(null)
+        private set
+
+    /** "Edit buttons" on a selected swipe circle: reopen the menu filled with its buttons. */
+    fun editSwipeButtons() {
+        val c = selected?.takeIf { it.action == TargetAction.SWIPE } ?: return
+        if (isCapturing) cancelCapture()
+        draftSwipeLeft = c.swipeLeft
+        draftSwipeRight = c.swipeRight
+        swipeWaitingRow = null
+        editingSwipeId = c.id
+        isSwipeMenuOpen = true
+    }
+
+    /** "Swipe left and right" picked from the Special list: open the setup menu with both rows empty. */
+    fun openSwipeMenu() {
+        editingSwipeId = null
+        isSpecialPickerOpen = false
+        if (isCapturing) cancelCapture()
+        draftSwipeLeft = emptySet()
+        draftSwipeRight = emptySet()
+        swipeWaitingRow = null
+        isSwipeMenuOpen = true
+    }
+
+    /** A row was tapped: wait for its input (any button, key, or direction). */
+    fun tapSwipeRow(row: SwipeRow) {
+        capturePending.clear()
+        captureDown.clear()
+        swipeWaitingRow = row
+        isCapturing = true
+    }
+
+    /** Cancel: close the menu, nothing added or changed. */
+    fun cancelSwipeMenu() {
+        cancelCapture()
+        isSwipeMenuOpen = false
+        editingSwipeId = null
+    }
+
+    /** Done: place the swipe circle with whichever rows were set (one is enough), and close the menu. */
+    fun finishSwipeMenu() {
+        cancelCapture()
+        isSwipeMenuOpen = false
+        val editing = editingSwipeId?.let { id -> circles.firstOrNull { it.id == id } }
+        editingSwipeId = null
+        // Both rows empty: nothing to place; an edit keeps the old buttons (delete the circle to remove it).
+        if (draftSwipeLeft.isEmpty() && draftSwipeRight.isEmpty()) return
+        if (editing != null) {
+            editing.swipeLeft = draftSwipeLeft
+            editing.swipeRight = draftSwipeRight
+            return
+        }
+        addCircle(
+            keycodes = emptySet(),
+            action = TargetAction.SWIPE,
+            swipeLeft = draftSwipeLeft,
+            swipeRight = draftSwipeRight,
+        )
+    }
+
+    private fun finishSwipeRow(keycodes: Set<Int>) {
+        when (swipeWaitingRow) {
+            SwipeRow.LEFT -> draftSwipeLeft = keycodes
+            SwipeRow.RIGHT -> draftSwipeRight = keycodes
+            null -> Unit
+        }
+        capturePending.clear()
+        captureDown.clear()
+        isCapturing = false
+        swipeWaitingRow = null
+    }
+
     /** Live toolbar top-left position in px, finger-draggable by its handle. */
     var toolbarXPx: Float by mutableStateOf(0f)
         private set
@@ -459,6 +560,10 @@ class PlacementEditorController(
             openSystemMenu()
             return
         }
+        if (action == TargetAction.SWIPE) {
+            openSwipeMenu()
+            return
+        }
         isSpecialPickerOpen = false
         pendingAction = action
         capturePending.clear()
@@ -474,6 +579,7 @@ class PlacementEditorController(
         pendingAction = TargetAction.TAP
         mouseWaitingRow = null
         systemWaitingRow = null
+        swipeWaitingRow = null
     }
 
     /**
@@ -553,6 +659,10 @@ class PlacementEditorController(
             finishSystemRow(keycodes)
             return
         }
+        if (swipeWaitingRow != null) {
+            finishSwipeRow(keycodes)
+            return
+        }
         capturePending.clear()
         captureDown.clear()
         isCapturing = false
@@ -573,6 +683,8 @@ class PlacementEditorController(
         systemHome: Set<Int> = emptySet(),
         systemRecents: Set<Int> = emptySet(),
         systemBack: Set<Int> = emptySet(),
+        swipeLeft: Set<Int> = emptySet(),
+        swipeRight: Set<Int> = emptySet(),
     ) {
         val circle = EditorCircle(
             id = UUID.randomUUID().toString(),
@@ -592,6 +704,8 @@ class PlacementEditorController(
             systemHome = systemHome,
             systemRecents = systemRecents,
             systemBack = systemBack,
+            swipeLeft = swipeLeft,
+            swipeRight = swipeRight,
         )
         circles.add(circle)
         selectedId = circle.id
@@ -657,6 +771,18 @@ class PlacementEditorController(
         c.mouseUpDirection = (c.mouseUpDirection + 1) % 4
     }
 
+    /** Swipe targets: Distance stepper. */
+    fun stepSelectedSwipeDistance(grow: Boolean) {
+        val c = selected?.takeIf { it.action == TargetAction.SWIPE } ?: return
+        c.swipeDistance = SwipeSettings.nextDistance(c.swipeDistance, if (grow) 1 else -1)
+    }
+
+    /** Swipe targets: Speed stepper. */
+    fun stepSelectedSwipeSpeed(grow: Boolean) {
+        val c = selected?.takeIf { it.action == TargetAction.SWIPE } ?: return
+        c.swipeSpeed = SwipeSettings.nextSpeed(c.swipeSpeed, if (grow) 1 else -1)
+    }
+
     /** Scroll targets: Speed stepper. */
     fun stepSelectedScrollSpeed(faster: Boolean) {
         val c = selected?.takeIf { it.action.isScroll } ?: return
@@ -720,6 +846,10 @@ class PlacementEditorController(
             systemHome = c.systemHome,
             systemRecents = c.systemRecents,
             systemBack = c.systemBack,
+            swipeLeft = c.swipeLeft,
+            swipeRight = c.swipeRight,
+            swipeDistance = c.swipeDistance,
+            swipeSpeed = c.swipeSpeed,
         )
     }
 
@@ -757,6 +887,10 @@ class PlacementEditorController(
             systemHome = systemHome,
             systemRecents = systemRecents,
             systemBack = systemBack,
+            swipeLeft = swipeLeft,
+            swipeRight = swipeRight,
+            swipeDistance = swipeDistance,
+            swipeSpeed = swipeSpeed,
         )
     }
 

@@ -12,7 +12,7 @@
     <string name="onboarding_overlay_grant_button">Grant</string>
 
     <string name="onboarding_accessibility_title">Accessibility service</string>
-    <string name="onboarding_accessibility_rationale">Sliver Game Panel uses an accessibility service to read your mapped controller buttons, keyboard keys, and sticks, and turn them into screen taps, scrolls, mouse clicks, pinch zoom, and Home, Recents, and Back. No other data is read or collected. See the offline statement below.</string>
+    <string name="onboarding_accessibility_rationale">Sliver Game Panel uses an accessibility service to read your mapped controller buttons, keyboard keys, and sticks, and turn them into screen taps, scrolls, swipes, mouse clicks, pinch zoom, screenshots, and Home, Recents, and Back. No other data is read or collected. See the offline statement below.</string>
     <string name="onboarding_accessibility_granted">Enabled</string>
     <string name="onboarding_accessibility_grant_button">Enable</string>
 
@@ -44,5 +44,5 @@
     <string name="onboarding_tab_setup">Setup</string>
 
     <!-- Accessibility service system-settings description (task 6) -->
-    <string name="accessibility_service_description">Sliver Game Panel uses this service only to read your mapped controller buttons, keyboard keys, and sticks, and turn them into screen taps, scrolls, mouse clicks, pinch zoom, and Home, Recents, and Back. No other data is read, recorded, or sent. Sliver Game Panel is fully offline.</string>
+    <string name="accessibility_service_description">Sliver Game Panel uses this service only to read your mapped controller buttons, keyboard keys, and sticks, and turn them into screen taps, scrolls, swipes, mouse clicks, pinch zoom, screenshots, and Home, Recents, and Back. No other data is read, recorded, or sent. Sliver Game Panel is fully offline.</string>
 </resources>

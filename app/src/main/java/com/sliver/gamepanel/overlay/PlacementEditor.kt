@@ -194,7 +194,7 @@ fun PlacementEditor(
             )
         }
 
-        if (controller.isCapturing && !controller.isMouseMenuOpen && !controller.isSystemMenuOpen) {
+        if (controller.isCapturing && !controller.isMouseMenuOpen && !controller.isSystemMenuOpen && !controller.isSwipeMenuOpen) {
             PromptBubble(onCancel = { controller.cancelCapture() })
         }
 
@@ -204,6 +204,10 @@ fun PlacementEditor(
 
         if (controller.isSystemMenuOpen) {
             SystemMenu(controller)
+        }
+
+        if (controller.isSwipeMenuOpen) {
+            SwipeMenu(controller)
         }
 
         if (controller.isSpecialPickerOpen) {
@@ -306,10 +310,18 @@ private fun PlacedCircle(
         } else if (circle.action == TargetAction.SYSTEM && circle.label.isBlank()) {
             // System buttons circle: a drawn house, since it has no single key name.
             HomeIcon(color = Color.White, modifier = Modifier.size(diameterDp * 0.55f))
-        } else if (circle.action == TargetAction.TURBO_TAP) {
+        } else if (circle.action == TargetAction.SWIPE && circle.label.isBlank()) {
+            // Swipe circle: a drawn two-way arrow, since it has no single key name.
+            SwipeIcon(color = Color.White, modifier = Modifier.size(diameterDp * 0.6f))
+        } else if (circle.action == TargetAction.TURBO_TAP || circle.action == TargetAction.SCREENSHOT) {
             // Turbo tap: a small bolt over the key name, so it can be told from a plain tap button.
+            // Screenshot: a small camera, the same way.
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                BoltIcon(color = Color.White, modifier = Modifier.size(diameterDp * 0.3f))
+                if (circle.action == TargetAction.SCREENSHOT) {
+                    CameraIcon(color = Color.White, modifier = Modifier.size(diameterDp * 0.3f))
+                } else {
+                    BoltIcon(color = Color.White, modifier = Modifier.size(diameterDp * 0.3f))
+                }
                 Text(
                     text = circleGlyph(circle.label, circle.keycodes),
                     style = CircleGlyphText,
@@ -350,6 +362,47 @@ private fun HomeIcon(color: Color, modifier: Modifier = Modifier) {
             close()
         }
         drawPath(house, color)
+    }
+}
+
+/** A camera for the screenshot button, drawn in code on a 24 x 24 grid. */
+@Composable
+private fun CameraIcon(color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val u = size.minDimension / 24f
+        val w = 2.2f * u
+        val body = Path().apply {
+            moveTo(3f * u, 7.5f * u)
+            lineTo(8.5f * u, 7.5f * u)
+            lineTo(10f * u, 4.5f * u)
+            lineTo(14f * u, 4.5f * u)
+            lineTo(15.5f * u, 7.5f * u)
+            lineTo(21f * u, 7.5f * u)
+            lineTo(21f * u, 19.5f * u)
+            lineTo(3f * u, 19.5f * u)
+            close()
+        }
+        drawPath(body, color, style = Stroke(width = w, join = StrokeJoin.Round))
+        drawCircle(color, radius = 3.2f * u, center = Offset(12f * u, 13.5f * u), style = Stroke(width = w))
+    }
+}
+
+/** A two-way sideways arrow for the swipe left and swipe right circle, drawn in code on a 24 x 24 grid. */
+@Composable
+private fun SwipeIcon(color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val u = size.minDimension / 24f
+        val w = 2.8f * u
+        drawLine(color, Offset(3.5f * u, 12f * u), Offset(20.5f * u, 12f * u), strokeWidth = w, cap = StrokeCap.Round)
+        val heads = Path().apply {
+            moveTo(8.5f * u, 7f * u)
+            lineTo(3.5f * u, 12f * u)
+            lineTo(8.5f * u, 17f * u)
+            moveTo(15.5f * u, 7f * u)
+            lineTo(20.5f * u, 12f * u)
+            lineTo(15.5f * u, 17f * u)
+        }
+        drawPath(heads, color, style = Stroke(width = w, cap = StrokeCap.Round, join = StrokeJoin.Round))
     }
 }
 
@@ -509,7 +562,8 @@ private fun DeleteLabelBox(
                     )
                 }
             }
-            val hasEditButtons = sel != null && (sel.action == TargetAction.MOUSE || sel.action == TargetAction.SYSTEM)
+            val hasEditButtons = sel != null &&
+                (sel.action == TargetAction.MOUSE || sel.action == TargetAction.SYSTEM || sel.action == TargetAction.SWIPE)
             if (sel != null && (showStepper || hasEditButtons || sel.action.isScroll || sel.action == TargetAction.TURBO_TAP)) {
                 Row(
                     modifier = Modifier.width(BOX_CONTENT_WIDTH_DP.dp),
@@ -543,8 +597,11 @@ private fun DeleteLabelBox(
                             if (hasEditButtons) {
                                 EditButtonsButton(
                                     onClick = {
-                                        if (sel.action == TargetAction.MOUSE) controller.editMouseButtons()
-                                        else controller.editSystemButtons()
+                                        when (sel.action) {
+                                            TargetAction.MOUSE -> controller.editMouseButtons()
+                                            TargetAction.SWIPE -> controller.editSwipeButtons()
+                                            else -> controller.editSystemButtons()
+                                        }
                                     },
                                 )
                             }
@@ -605,6 +662,33 @@ private fun DeleteLabelBox(
                                 onPlus = { controller.stepSelectedTurboSpeed(true) },
                             )
                             Text(text = "taps a second", style = EditorCaption, color = Ink)
+                        }
+                    }
+                    // Swipe circle only: Distance (how long one swipe is) and Speed.
+                    if (sel.action == TargetAction.SWIPE) {
+                        Box(
+                            modifier = Modifier
+                                .width(1.dp)
+                                .height(64.dp)
+                                .background(Seam),
+                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            horizontalAlignment = Alignment.End,
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            CompactSetting(
+                                name = "Distance",
+                                valueText = "${sel.swipeDistance}",
+                                onMinus = { controller.stepSelectedSwipeDistance(false) },
+                                onPlus = { controller.stepSelectedSwipeDistance(true) },
+                            )
+                            CompactSetting(
+                                name = "Speed",
+                                valueText = "${sel.swipeSpeed}",
+                                onMinus = { controller.stepSelectedSwipeSpeed(false) },
+                                onPlus = { controller.stepSelectedSwipeSpeed(true) },
+                            )
                         }
                     }
                     // Scroll buttons only: Distance and Speed, each right beside its buttons.
@@ -929,6 +1013,65 @@ private fun SystemMenu(controller: PlacementEditorController) {
     }
 }
 
+// ---- swipe left and swipe right setup menu ----
+
+/**
+ * Swipe setup menu: tap a row, then press the input for it. Done places the circle (or, from
+ * "Edit buttons", updates it); a row left empty is not used, so one row is enough.
+ */
+@Composable
+private fun SwipeMenu(controller: PlacementEditorController) {
+    val waiting = controller.swipeWaitingRow
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Column(
+            modifier = Modifier
+                .width(320.dp)
+                .frostedPill()
+                .border(1.dp, Spectral.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
+                .padding(horizontal = 18.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SwipeIcon(color = InkSoft, modifier = Modifier.size(20.dp))
+                Text(text = "Swipe left and right", style = EditorTitle, color = Ink)
+            }
+            Text(text = "Set one or both. It swipes where you place the circle.", style = EditorCaption, color = Ink)
+            MouseMenuRow("Swipe left", controller.draftSwipeLeft.glyphOrNull(), waiting == PlacementEditorController.SwipeRow.LEFT) {
+                controller.tapSwipeRow(PlacementEditorController.SwipeRow.LEFT)
+            }
+            MouseMenuRow("Swipe right", controller.draftSwipeRight.glyphOrNull(), waiting == PlacementEditorController.SwipeRow.RIGHT) {
+                controller.tapSwipeRow(PlacementEditorController.SwipeRow.RIGHT)
+            }
+            Row(
+                modifier = Modifier.padding(top = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .background(EditorButtonFill, RoundedCornerShape(10.dp))
+                        .border(1.dp, DrawerDivider, RoundedCornerShape(10.dp))
+                        .tapGesture { controller.cancelSwipeMenu() },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(text = "Cancel", style = EditorBody, color = VioletRich)
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .background(Spectral, RoundedCornerShape(10.dp))
+                        .tapGesture { controller.finishSwipeMenu() },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(text = "Done", style = EditorTitle, color = Color.White)
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun MouseMenuRow(
     name: String,
@@ -1023,6 +1166,32 @@ private fun SpecialPicker(onPick: (TargetAction) -> Unit, onCancel: () -> Unit) 
             ) {
                 HomeIcon(color = InkSoft, modifier = Modifier.size(22.dp))
                 Text(text = "Home, Recents, Back", style = EditorBody, color = Ink)
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
+                    .border(1.dp, DrawerDivider, RoundedCornerShape(10.dp))
+                    .tapGesture { onPick(TargetAction.SWIPE) }
+                    .padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                SwipeIcon(color = InkSoft, modifier = Modifier.size(22.dp))
+                Text(text = "Swipe left and right", style = EditorBody, color = Ink)
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
+                    .border(1.dp, DrawerDivider, RoundedCornerShape(10.dp))
+                    .tapGesture { onPick(TargetAction.SCREENSHOT) }
+                    .padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                CameraIcon(color = InkSoft, modifier = Modifier.size(22.dp))
+                Text(text = "Screenshot", style = EditorBody, color = Ink)
             }
             Text(text = "Pick one, then press the button for it.", style = EditorCaption, color = InkFaint)
             Box(

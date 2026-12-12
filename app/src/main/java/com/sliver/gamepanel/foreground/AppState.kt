@@ -94,7 +94,7 @@ object AppState {
         _isShelfTextInputOpen.value = open
     }
 
-    /** True while the drawer (shelf) is showing, open or being dragged. The stick mouse hides then. */
+    /** True while the drawer (shelf) is showing, open or being dragged. The stick mouse stays on then, so it can be used on the drawer too. */
     private val _isShelfVisible = MutableStateFlow(false)
     val isShelfVisible: StateFlow<Boolean> = _isShelfVisible.asStateFlow()
 

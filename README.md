@@ -25,6 +25,8 @@ Sliver Game Panel is a work in progress. New features are added often, and some 
     2. **Turbo tap.** Taps a spot over and over while the button is held. Set the taps per second.
     3. **Stick mouse.** Use a controller stick as a mouse pointer, with left click, drag, right click, back, pinch zoom, and flipping home screen pages at the edge. Great for reading and browsing.
     4. **Home, Recents, and Back.** Map controller buttons to Android's system buttons.
+    5. **Swipe left and right.** One press swipes sideways where you place the circle. Turns pages and flips flashcards. Set one or both directions, how far, and how fast.
+    6. **Screenshot.** One press takes a screenshot.
 
 ## Device support
 
@@ -37,7 +39,7 @@ Sliver Game Panel is a work in progress. New features are added often, and some 
 ## Permissions
 
 1. **Display over other apps.** Draws the line, the drawer, and the mouse pointer on top of other apps.
-2. **Accessibility service.** Used only to read your mapped controller buttons, keyboard keys, and sticks, and turn them into screen taps, scrolls, mouse clicks, pinch zoom, and Home, Recents, and Back. No other data is read or collected.
+2. **Accessibility service.** Used only to read your mapped controller buttons, keyboard keys, and sticks, and turn them into screen taps, scrolls, swipes, mouse clicks, pinch zoom, screenshots, and Home, Recents, and Back. No other data is read or collected.
 3. **Notifications.** Shows the status notification that keeps the overlay running while it is on.
 
 Sliver Game Panel has no Internet permission and makes no network requests. Nothing leaves your device.
