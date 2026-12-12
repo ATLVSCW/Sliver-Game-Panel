@@ -509,33 +509,50 @@ private fun DeleteLabelBox(
                     )
                 }
             }
-            if (sel != null && (showStepper || sel.action.isScroll || sel.action == TargetAction.MOUSE || sel.action == TargetAction.TURBO_TAP)) {
+            val hasEditButtons = sel != null && (sel.action == TargetAction.MOUSE || sel.action == TargetAction.SYSTEM)
+            if (sel != null && (showStepper || hasEditButtons || sel.action.isScroll || sel.action == TargetAction.TURBO_TAP)) {
                 Row(
                     modifier = Modifier.width(BOX_CONTENT_WIDTH_DP.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    // Size: shown only when tap-radius resize is enabled.
-                    if (showStepper) {
-                        val radiusDp = with(density) { sel.radiusPx.toDp().value }.roundToInt()
+                    // Left side: Size (only when tap-radius resize is enabled) and, under it for the
+                    // mouse and system buttons circles, "Edit buttons" to reopen their setup menu.
+                    if (showStepper || hasEditButtons) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Text(text = "Size", style = EditorSettingName, color = Ink)
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                StepperButton(symbol = "−", onClick = { controller.stepSelected(false) })
-                                StepperValue("$radiusDp")
-                                StepperButton(symbol = "+", onClick = { controller.stepSelected(true) })
+                            if (showStepper) {
+                                val radiusDp = with(density) { sel.radiusPx.toDp().value }.roundToInt()
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Text(text = "Size", style = EditorSettingName, color = Ink)
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        StepperButton(symbol = "−", onClick = { controller.stepSelected(false) })
+                                        StepperValue("$radiusDp")
+                                        StepperButton(symbol = "+", onClick = { controller.stepSelected(true) })
+                                    }
+                                }
+                            }
+                            if (hasEditButtons) {
+                                EditButtonsButton(
+                                    onClick = {
+                                        if (sel.action == TargetAction.MOUSE) controller.editMouseButtons()
+                                        else controller.editSystemButtons()
+                                    },
+                                )
                             }
                         }
                     }
                     // Mouse only: pointer Speed (1 to 10). Size above sets the pointer's size.
                     if (sel.action == TargetAction.MOUSE) {
-                        if (showStepper) {
+                        if (showStepper || hasEditButtons) {
                             Box(
                                 modifier = Modifier
                                     .width(1.dp)
@@ -708,6 +725,22 @@ private fun MoveArrowIcon(color: Color, modifier: Modifier = Modifier) {
             }
             drawPath(head, color, style = stroke)
         }
+    }
+}
+
+/** "Edit buttons": reopens a mouse or system buttons circle's setup menu with its buttons filled in. */
+@Composable
+private fun EditButtonsButton(onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .height(40.dp)
+            .background(EditorButtonFill, RoundedCornerShape(10.dp))
+            .border(1.dp, DrawerDivider, RoundedCornerShape(10.dp))
+            .tapGesture(onClick)
+            .padding(horizontal = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text = "Edit buttons", style = EditorBody, color = VioletRich, maxLines = 1, softWrap = false)
     }
 }
 

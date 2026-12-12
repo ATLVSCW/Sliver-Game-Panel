@@ -42,22 +42,32 @@ class EditorCircle(
     val action: TargetAction = TargetAction.TAP,
     scrollDistancePercent: Int = ScrollSettings.DEFAULT_DISTANCE_PERCENT,
     scrollSpeed: Int = ScrollSettings.DEFAULT_SPEED,
-    val mouseStick: MouseStick? = null,
-    val mouseLeftClick: Set<Int> = emptySet(),
-    val mouseRightClick: Set<Int> = emptySet(),
-    val mouseBack: Set<Int> = emptySet(),
+    mouseStick: MouseStick? = null,
+    mouseLeftClick: Set<Int> = emptySet(),
+    mouseRightClick: Set<Int> = emptySet(),
+    mouseBack: Set<Int> = emptySet(),
     mouseSpeed: Int = MouseSettings.DEFAULT_SPEED,
     mouseUpDirection: Int = 0,
-    val mouseZoomIn: Set<Int> = emptySet(),
-    val mouseZoomOut: Set<Int> = emptySet(),
+    mouseZoomIn: Set<Int> = emptySet(),
+    mouseZoomOut: Set<Int> = emptySet(),
     mouseZoomDistance: Int = ZoomSettings.DEFAULT_DISTANCE,
     mouseZoomSpeed: Int = ZoomSettings.DEFAULT_SPEED,
     turboTapsPerSecond: Int = TurboSettings.DEFAULT_TAPS_PER_SECOND,
-    val systemHome: Set<Int> = emptySet(),
-    val systemRecents: Set<Int> = emptySet(),
-    val systemBack: Set<Int> = emptySet(),
+    systemHome: Set<Int> = emptySet(),
+    systemRecents: Set<Int> = emptySet(),
+    systemBack: Set<Int> = emptySet(),
 ) {
     var turboTapsPerSecond by mutableStateOf(turboTapsPerSecond)
+    // Button bindings of a mouse or system buttons circle; changed by "Edit buttons".
+    var mouseStick by mutableStateOf(mouseStick)
+    var mouseLeftClick by mutableStateOf(mouseLeftClick)
+    var mouseRightClick by mutableStateOf(mouseRightClick)
+    var mouseBack by mutableStateOf(mouseBack)
+    var mouseZoomIn by mutableStateOf(mouseZoomIn)
+    var mouseZoomOut by mutableStateOf(mouseZoomOut)
+    var systemHome by mutableStateOf(systemHome)
+    var systemRecents by mutableStateOf(systemRecents)
+    var systemBack by mutableStateOf(systemBack)
     var mouseSpeed by mutableStateOf(mouseSpeed)
     var mouseUpDirection by mutableStateOf(mouseUpDirection)
     var mouseZoomDistance by mutableStateOf(mouseZoomDistance)
@@ -163,8 +173,28 @@ class PlacementEditorController(
     var draftZoomOut: Set<Int> by mutableStateOf(emptySet())
         private set
 
+    /** Id of the mouse circle whose buttons are being edited, or null when placing a new one. */
+    var editingMouseId: String? by mutableStateOf(null)
+        private set
+
+    /** "Edit buttons" on a selected mouse circle: reopen the setup menu filled with its buttons. */
+    fun editMouseButtons() {
+        val c = selected?.takeIf { it.action == TargetAction.MOUSE } ?: return
+        if (isCapturing) cancelCapture()
+        draftMouseStick = c.mouseStick
+        draftLeftClick = c.mouseLeftClick
+        draftRightClick = c.mouseRightClick
+        draftBack = c.mouseBack
+        draftZoomIn = c.mouseZoomIn
+        draftZoomOut = c.mouseZoomOut
+        mouseWaitingRow = null
+        editingMouseId = c.id
+        isMouseMenuOpen = true
+    }
+
     /** "Mouse" picked from the Special list: open the setup menu with every row empty. */
     fun openMouseMenu() {
+        editingMouseId = null
         isSpecialPickerOpen = false
         if (isCapturing) cancelCapture()
         draftMouseStick = null
@@ -190,6 +220,7 @@ class PlacementEditorController(
         cancelCapture()
         mouseWaitingRow = null
         isMouseMenuOpen = false
+        editingMouseId = null
     }
 
     /** Done: place the mouse circle with whatever rows were set, and close the menu. */
@@ -197,6 +228,17 @@ class PlacementEditorController(
         cancelCapture()
         mouseWaitingRow = null
         isMouseMenuOpen = false
+        val editing = editingMouseId?.let { id -> circles.firstOrNull { it.id == id } }
+        editingMouseId = null
+        if (editing != null) {
+            editing.mouseStick = draftMouseStick
+            editing.mouseLeftClick = draftLeftClick
+            editing.mouseRightClick = draftRightClick
+            editing.mouseBack = draftBack
+            editing.mouseZoomIn = draftZoomIn
+            editing.mouseZoomOut = draftZoomOut
+            return
+        }
         addCircle(
             keycodes = emptySet(),
             action = TargetAction.MOUSE,
@@ -247,8 +289,25 @@ class PlacementEditorController(
     var draftSystemBack: Set<Int> by mutableStateOf(emptySet())
         private set
 
+    /** Id of the system buttons circle being edited, or null when placing a new one. */
+    var editingSystemId: String? by mutableStateOf(null)
+        private set
+
+    /** "Edit buttons" on a selected system buttons circle: reopen the menu filled with its buttons. */
+    fun editSystemButtons() {
+        val c = selected?.takeIf { it.action == TargetAction.SYSTEM } ?: return
+        if (isCapturing) cancelCapture()
+        draftSystemHome = c.systemHome
+        draftSystemRecents = c.systemRecents
+        draftSystemBack = c.systemBack
+        systemWaitingRow = null
+        editingSystemId = c.id
+        isSystemMenuOpen = true
+    }
+
     /** "System buttons" picked from the Special list: open the setup menu with every row empty. */
     fun openSystemMenu() {
+        editingSystemId = null
         isSpecialPickerOpen = false
         if (isCapturing) cancelCapture()
         draftSystemHome = emptySet()
@@ -270,12 +329,23 @@ class PlacementEditorController(
     fun cancelSystemMenu() {
         cancelCapture()
         isSystemMenuOpen = false
+        editingSystemId = null
     }
 
     /** Done: place the system buttons circle with whatever rows were set, and close the menu. */
     fun finishSystemMenu() {
         cancelCapture()
         isSystemMenuOpen = false
+        val editing = editingSystemId?.let { id -> circles.firstOrNull { it.id == id } }
+        editingSystemId = null
+        if (editing != null) {
+            // An edit that clears every row keeps the old buttons: delete the circle to remove it.
+            if (draftSystemHome.isEmpty() && draftSystemRecents.isEmpty() && draftSystemBack.isEmpty()) return
+            editing.systemHome = draftSystemHome
+            editing.systemRecents = draftSystemRecents
+            editing.systemBack = draftSystemBack
+            return
+        }
         if (draftSystemHome.isEmpty() && draftSystemRecents.isEmpty() && draftSystemBack.isEmpty()) return
         addCircle(
             keycodes = emptySet(),
