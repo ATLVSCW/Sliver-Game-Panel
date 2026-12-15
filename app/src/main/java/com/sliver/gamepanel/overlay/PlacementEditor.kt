@@ -194,7 +194,9 @@ fun PlacementEditor(
             )
         }
 
-        if (controller.isCapturing && !controller.isMouseMenuOpen && !controller.isSystemMenuOpen && !controller.isSwipeMenuOpen) {
+        if (controller.isCapturing && !controller.isMouseMenuOpen && !controller.isSystemMenuOpen && !controller.isSwipeMenuOpen &&
+            !controller.isVolumeMenuOpen
+        ) {
             PromptBubble(onCancel = { controller.cancelCapture() })
         }
 
@@ -208,6 +210,10 @@ fun PlacementEditor(
 
         if (controller.isSwipeMenuOpen) {
             SwipeMenu(controller)
+        }
+
+        if (controller.isVolumeMenuOpen) {
+            VolumeMenu(controller)
         }
 
         if (controller.isSpecialPickerOpen) {
@@ -313,6 +319,9 @@ private fun PlacedCircle(
         } else if (circle.action == TargetAction.SWIPE && circle.label.isBlank()) {
             // Swipe circle: a drawn two-way arrow, since it has no single key name.
             SwipeIcon(color = Color.White, modifier = Modifier.size(diameterDp * 0.6f))
+        } else if (circle.action == TargetAction.VOLUME && circle.label.isBlank()) {
+            // Media volume circle: a drawn speaker, since it has no single key name.
+            SpeakerIcon(color = Color.White, modifier = Modifier.size(diameterDp * 0.6f))
         } else if (circle.action == TargetAction.TURBO_TAP || circle.action == TargetAction.SCREENSHOT) {
             // Turbo tap: a small bolt over the key name, so it can be told from a plain tap button.
             // Screenshot: a small camera, the same way.
@@ -384,6 +393,32 @@ private fun CameraIcon(color: Color, modifier: Modifier = Modifier) {
         }
         drawPath(body, color, style = Stroke(width = w, join = StrokeJoin.Round))
         drawCircle(color, radius = 3.2f * u, center = Offset(12f * u, 13.5f * u), style = Stroke(width = w))
+    }
+}
+
+/** A speaker with two sound waves for the media volume circle, drawn in code on a 24 x 24 grid. */
+@Composable
+private fun SpeakerIcon(color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val u = size.minDimension / 24f
+        val w = 2.2f * u
+        val body = Path().apply {
+            moveTo(3f * u, 9.5f * u)
+            lineTo(7f * u, 9.5f * u)
+            lineTo(12f * u, 5f * u)
+            lineTo(12f * u, 19f * u)
+            lineTo(7f * u, 14.5f * u)
+            lineTo(3f * u, 14.5f * u)
+            close()
+        }
+        drawPath(body, color)
+        val waves = Path().apply {
+            moveTo(15f * u, 9f * u)
+            cubicTo(16.7f * u, 11f * u, 16.7f * u, 13f * u, 15f * u, 15f * u)
+            moveTo(17.5f * u, 6f * u)
+            cubicTo(20.8f * u, 10f * u, 20.8f * u, 14f * u, 17.5f * u, 18f * u)
+        }
+        drawPath(waves, color, style = Stroke(width = w, cap = StrokeCap.Round))
     }
 }
 
@@ -563,7 +598,10 @@ private fun DeleteLabelBox(
                 }
             }
             val hasEditButtons = sel != null &&
-                (sel.action == TargetAction.MOUSE || sel.action == TargetAction.SYSTEM || sel.action == TargetAction.SWIPE)
+                (
+                    sel.action == TargetAction.MOUSE || sel.action == TargetAction.SYSTEM ||
+                        sel.action == TargetAction.SWIPE || sel.action == TargetAction.VOLUME
+                    )
             if (sel != null && (showStepper || hasEditButtons || sel.action.isScroll || sel.action == TargetAction.TURBO_TAP)) {
                 Row(
                     modifier = Modifier.width(BOX_CONTENT_WIDTH_DP.dp),
@@ -600,6 +638,7 @@ private fun DeleteLabelBox(
                                         when (sel.action) {
                                             TargetAction.MOUSE -> controller.editMouseButtons()
                                             TargetAction.SWIPE -> controller.editSwipeButtons()
+                                            TargetAction.VOLUME -> controller.editVolumeButtons()
                                             else -> controller.editSystemButtons()
                                         }
                                     },
@@ -1072,6 +1111,65 @@ private fun SwipeMenu(controller: PlacementEditorController) {
     }
 }
 
+// ---- media volume setup menu ----
+
+/**
+ * Media volume setup menu: tap a row, then press the input for it. Done places the circle (or, from
+ * "Edit buttons", updates it); a row left empty is not used, so one row is enough.
+ */
+@Composable
+private fun VolumeMenu(controller: PlacementEditorController) {
+    val waiting = controller.volumeWaitingRow
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Column(
+            modifier = Modifier
+                .width(320.dp)
+                .frostedPill()
+                .border(1.dp, Spectral.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
+                .padding(horizontal = 18.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SpeakerIcon(color = InkSoft, modifier = Modifier.size(20.dp))
+                Text(text = "Media volume", style = EditorTitle, color = Ink)
+            }
+            Text(text = "Set one or both. Hold to keep changing it.", style = EditorCaption, color = Ink)
+            MouseMenuRow("Volume up", controller.draftVolumeUp.glyphOrNull(), waiting == PlacementEditorController.VolumeRow.UP) {
+                controller.tapVolumeRow(PlacementEditorController.VolumeRow.UP)
+            }
+            MouseMenuRow("Volume down", controller.draftVolumeDown.glyphOrNull(), waiting == PlacementEditorController.VolumeRow.DOWN) {
+                controller.tapVolumeRow(PlacementEditorController.VolumeRow.DOWN)
+            }
+            Row(
+                modifier = Modifier.padding(top = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .background(EditorButtonFill, RoundedCornerShape(10.dp))
+                        .border(1.dp, DrawerDivider, RoundedCornerShape(10.dp))
+                        .tapGesture { controller.cancelVolumeMenu() },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(text = "Cancel", style = EditorBody, color = VioletRich)
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .background(Spectral, RoundedCornerShape(10.dp))
+                        .tapGesture { controller.finishVolumeMenu() },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(text = "Done", style = EditorTitle, color = Color.White)
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun MouseMenuRow(
     name: String,
@@ -1179,6 +1277,19 @@ private fun SpecialPicker(onPick: (TargetAction) -> Unit, onCancel: () -> Unit) 
             ) {
                 SwipeIcon(color = InkSoft, modifier = Modifier.size(22.dp))
                 Text(text = "Swipe left and right", style = EditorBody, color = Ink)
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
+                    .border(1.dp, DrawerDivider, RoundedCornerShape(10.dp))
+                    .tapGesture { onPick(TargetAction.VOLUME) }
+                    .padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                SpeakerIcon(color = InkSoft, modifier = Modifier.size(22.dp))
+                Text(text = "Media volume", style = EditorBody, color = Ink)
             }
             Row(
                 modifier = Modifier

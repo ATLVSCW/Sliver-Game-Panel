@@ -97,6 +97,10 @@ data class Target(
     val swipeDistance: Int = SwipeSettings.DEFAULT_DISTANCE,
     /** Swipe targets only: how fast one swipe plays, 1 (slowest) to 5 (fastest). */
     val swipeSpeed: Int = SwipeSettings.DEFAULT_SPEED,
+    /** Media volume targets only: the input for Volume up. Empty = not used. */
+    val volumeUp: Set<Int> = emptySet(),
+    /** Media volume targets only: the input for Volume down. Empty = not used. */
+    val volumeDown: Set<Int> = emptySet(),
 )
 
 /**
@@ -175,6 +179,7 @@ object ZoomSettings {
  * 5. [SYSTEM]: system buttons (Home, Recents, Back), see below.
  * 6. [SCREENSHOT]: special button. One press takes a screenshot (Android's own screenshot action).
  * 7. [SWIPE]: swipe left and swipe right, see below.
+ * 8. [VOLUME]: media volume up and down, see below.
  */
 @Serializable
 enum class TargetAction {
@@ -209,6 +214,14 @@ enum class TargetAction {
      * spot. Either row can be left empty. Its own [Target.keycodes] stay empty, like the mouse's.
      */
     SWIPE,
+
+    /**
+     * Media volume: its own inputs turn the media volume up or down one step per press, and keep
+     * stepping while held. Only the media volume changes, never the ringer or Do Not Disturb.
+     * Either row can be left empty. Its circle is only a placeholder; its own [Target.keycodes]
+     * stay empty, like the mouse's.
+     */
+    VOLUME,
     ;
 
     val isScroll: Boolean get() = this == SCROLL_UP || this == SCROLL_DOWN

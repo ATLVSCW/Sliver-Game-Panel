@@ -3,7 +3,9 @@ package com.sliver.gamepanel.service
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.accessibilityservice.GestureDescription
+import android.content.Context
 import android.content.res.Configuration
+import android.media.AudioManager
 import android.graphics.Path
 import android.hardware.input.InputManager
 import android.os.Build
@@ -218,6 +220,73 @@ class SliverAccessibilityService : AccessibilityService() {
         return activeProfileTargetsCache.firstOrNull { it.action == TargetAction.SYSTEM }
     }
 
+    /** Decides when the media volume circle is held (see [VolumeButtonsResolver]). Main thread only. */
+    private val volumeButtons = VolumeButtonsResolver()
+
+    /** Which way the volume is being stepped by a held input now: +1 up, -1 down, 0 neither. */
+    private var volumeHeldDirection = 0
+
+    /** Repeats the volume step while its input stays held (after a first, longer wait). */
+    private val volumeRepeat = object : Runnable {
+        override fun run() {
+            // Stop if mapping was turned off or the circle is gone while the input was held.
+            if (volumeHeldDirection == 0 || volumeTargets().isEmpty()) {
+                volumeHeldDirection = 0
+                return
+            }
+            stepMediaVolume(volumeHeldDirection > 0)
+            mainHandler.postDelayed(this, VOLUME_REPEAT_MS)
+        }
+    }
+
+    /**
+     * The active profile's media volume targets, or none while mapping is off or the button-placing
+     * screen or a drawer text box is open (so those keys work normally there).
+     */
+    private fun volumeTargets(): List<Target> {
+        if (!mappingActive || AppState.isPlacementEditorOpen.value || AppState.isShelfTextInputOpen.value) return emptyList()
+        return activeProfileTargetsCache.filter { it.action == TargetAction.VOLUME }
+    }
+
+    /**
+     * Applies the volume circle's held state: a newly held direction steps once now and then keeps
+     * stepping; a release stops it. With both directions held, nothing changes.
+     */
+    private fun applyVolumeHeld(up: Boolean, down: Boolean) {
+        val direction = when {
+            up && !down -> 1
+            down && !up -> -1
+            else -> 0
+        }
+        mainHandler.post {
+            if (direction == volumeHeldDirection) return@post
+            volumeHeldDirection = direction
+            mainHandler.removeCallbacks(volumeRepeat)
+            if (direction != 0) {
+                stepMediaVolume(direction > 0)
+                mainHandler.postDelayed(volumeRepeat, VOLUME_REPEAT_FIRST_MS)
+            }
+        }
+    }
+
+    /**
+     * One step of the media volume, showing Android's own volume bar. Only the media stream is
+     * touched, so the ringer and Do Not Disturb never change and no permission is needed. Android
+     * can still refuse a volume change on some devices; that is logged and ignored.
+     */
+    private fun stepMediaVolume(up: Boolean) {
+        try {
+            val audio = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+            audio.adjustStreamVolume(
+                AudioManager.STREAM_MUSIC,
+                if (up) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER,
+                AudioManager.FLAG_SHOW_UI,
+            )
+        } catch (e: SecurityException) {
+            Log.w(TAG, "Media volume change was refused", e)
+        }
+    }
+
     /** Decides when the swipe circles swipe (see [SwipeButtonsResolver]). Main thread only. */
     private val swipeButtons = SwipeButtonsResolver()
 
@@ -316,7 +385,8 @@ class SliverAccessibilityService : AccessibilityService() {
             (
                 StickKeys.needsMovement(
                     activeProfileTargetsCache.flatMap {
-                        it.keycodes + it.systemHome + it.systemRecents + it.systemBack + it.swipeLeft + it.swipeRight
+                        it.keycodes + it.systemHome + it.systemRecents + it.systemBack + it.swipeLeft + it.swipeRight +
+                            it.volumeUp + it.volumeDown
                     },
                 ) || mouseNeedsMovement
                 )
@@ -352,6 +422,10 @@ class SliverAccessibilityService : AccessibilityService() {
             turboLoops.clear()
             heldScrollTargets.clear()
             endScroll()
+            // A held volume input's release would never arrive either.
+            volumeButtons.reset()
+            volumeHeldDirection = 0
+            mainHandler.removeCallbacks(volumeRepeat)
         }
     }
 
@@ -403,6 +477,10 @@ class SliverAccessibilityService : AccessibilityService() {
         val swipeDecision = swipeButtons.onKey(swipeTargets(), keyCode, action)
         swipeDecision.fire.forEach { sendSwipe(it) }
         if (swipeDecision.consume) return true
+        // Then the media volume circle (Volume up, Volume down), under the same conditions.
+        val volumeDecision = volumeButtons.onKey(volumeTargets(), keyCode, action)
+        applyVolumeHeld(volumeDecision.up, volumeDecision.down)
+        if (volumeDecision.consume) return true
         val decision = keyCaptureResolver.onKeyEvent(
             keyCode = keyCode,
             action = action,
@@ -858,6 +936,12 @@ class SliverAccessibilityService : AccessibilityService() {
          * matter in practice, serializing taps through a queue is the fix (see issue #9).
          */
         const val TAP_DURATION_MS = 60L
+
+        /** Media volume held: wait this long after the first step before repeating. */
+        const val VOLUME_REPEAT_FIRST_MS = 400L
+
+        /** Media volume held: time between repeated steps. */
+        const val VOLUME_REPEAT_MS = 120L
 
         /**
          * Hard ceiling on how long a single synthetic pointer stays down without a release edge, after

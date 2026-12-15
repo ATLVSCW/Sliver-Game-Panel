@@ -61,6 +61,8 @@ class EditorCircle(
     swipeRight: Set<Int> = emptySet(),
     swipeDistance: Int = SwipeSettings.DEFAULT_DISTANCE,
     swipeSpeed: Int = SwipeSettings.DEFAULT_SPEED,
+    volumeUp: Set<Int> = emptySet(),
+    volumeDown: Set<Int> = emptySet(),
 ) {
     var turboTapsPerSecond by mutableStateOf(turboTapsPerSecond)
     // Button bindings of a mouse or system buttons circle; changed by "Edit buttons".
@@ -77,6 +79,8 @@ class EditorCircle(
     var swipeRight by mutableStateOf(swipeRight)
     var swipeDistance by mutableStateOf(swipeDistance)
     var swipeSpeed by mutableStateOf(swipeSpeed)
+    var volumeUp by mutableStateOf(volumeUp)
+    var volumeDown by mutableStateOf(volumeDown)
     var mouseSpeed by mutableStateOf(mouseSpeed)
     var mouseUpDirection by mutableStateOf(mouseUpDirection)
     var mouseZoomDistance by mutableStateOf(mouseZoomDistance)
@@ -470,6 +474,98 @@ class PlacementEditorController(
         swipeWaitingRow = null
     }
 
+    // ---- media volume setup menu ----
+
+    /** The rows of the media volume setup menu. */
+    enum class VolumeRow { UP, DOWN }
+
+    /** True while the media volume setup menu is open. */
+    var isVolumeMenuOpen: Boolean by mutableStateOf(false)
+        private set
+
+    /** The row waiting for its input, or null. */
+    var volumeWaitingRow: VolumeRow? by mutableStateOf(null)
+        private set
+
+    var draftVolumeUp: Set<Int> by mutableStateOf(emptySet())
+        private set
+    var draftVolumeDown: Set<Int> by mutableStateOf(emptySet())
+        private set
+
+    /** Id of the media volume circle being edited, or null when placing a new one. */
+    var editingVolumeId: String? by mutableStateOf(null)
+        private set
+
+    /** "Edit buttons" on a selected media volume circle: reopen the menu filled with its buttons. */
+    fun editVolumeButtons() {
+        val c = selected?.takeIf { it.action == TargetAction.VOLUME } ?: return
+        if (isCapturing) cancelCapture()
+        draftVolumeUp = c.volumeUp
+        draftVolumeDown = c.volumeDown
+        volumeWaitingRow = null
+        editingVolumeId = c.id
+        isVolumeMenuOpen = true
+    }
+
+    /** "Media volume" picked from the Special list: open the setup menu with both rows empty. */
+    fun openVolumeMenu() {
+        editingVolumeId = null
+        isSpecialPickerOpen = false
+        if (isCapturing) cancelCapture()
+        draftVolumeUp = emptySet()
+        draftVolumeDown = emptySet()
+        volumeWaitingRow = null
+        isVolumeMenuOpen = true
+    }
+
+    /** A row was tapped: wait for its input (any button, key, or direction). */
+    fun tapVolumeRow(row: VolumeRow) {
+        capturePending.clear()
+        captureDown.clear()
+        volumeWaitingRow = row
+        isCapturing = true
+    }
+
+    /** Cancel: close the menu, nothing added or changed. */
+    fun cancelVolumeMenu() {
+        cancelCapture()
+        isVolumeMenuOpen = false
+        editingVolumeId = null
+    }
+
+    /** Done: place the media volume circle with whichever rows were set (one is enough), and close the menu. */
+    fun finishVolumeMenu() {
+        cancelCapture()
+        isVolumeMenuOpen = false
+        val editing = editingVolumeId?.let { id -> circles.firstOrNull { it.id == id } }
+        editingVolumeId = null
+        // Both rows empty: nothing to place; an edit keeps the old buttons (delete the circle to remove it).
+        if (draftVolumeUp.isEmpty() && draftVolumeDown.isEmpty()) return
+        if (editing != null) {
+            editing.volumeUp = draftVolumeUp
+            editing.volumeDown = draftVolumeDown
+            return
+        }
+        addCircle(
+            keycodes = emptySet(),
+            action = TargetAction.VOLUME,
+            volumeUp = draftVolumeUp,
+            volumeDown = draftVolumeDown,
+        )
+    }
+
+    private fun finishVolumeRow(keycodes: Set<Int>) {
+        when (volumeWaitingRow) {
+            VolumeRow.UP -> draftVolumeUp = keycodes
+            VolumeRow.DOWN -> draftVolumeDown = keycodes
+            null -> Unit
+        }
+        capturePending.clear()
+        captureDown.clear()
+        isCapturing = false
+        volumeWaitingRow = null
+    }
+
     /** Live toolbar top-left position in px, finger-draggable by its handle. */
     var toolbarXPx: Float by mutableStateOf(0f)
         private set
@@ -564,6 +660,10 @@ class PlacementEditorController(
             openSwipeMenu()
             return
         }
+        if (action == TargetAction.VOLUME) {
+            openVolumeMenu()
+            return
+        }
         isSpecialPickerOpen = false
         pendingAction = action
         capturePending.clear()
@@ -580,6 +680,7 @@ class PlacementEditorController(
         mouseWaitingRow = null
         systemWaitingRow = null
         swipeWaitingRow = null
+        volumeWaitingRow = null
     }
 
     /**
@@ -663,6 +764,10 @@ class PlacementEditorController(
             finishSwipeRow(keycodes)
             return
         }
+        if (volumeWaitingRow != null) {
+            finishVolumeRow(keycodes)
+            return
+        }
         capturePending.clear()
         captureDown.clear()
         isCapturing = false
@@ -685,6 +790,8 @@ class PlacementEditorController(
         systemBack: Set<Int> = emptySet(),
         swipeLeft: Set<Int> = emptySet(),
         swipeRight: Set<Int> = emptySet(),
+        volumeUp: Set<Int> = emptySet(),
+        volumeDown: Set<Int> = emptySet(),
     ) {
         val circle = EditorCircle(
             id = UUID.randomUUID().toString(),
@@ -706,6 +813,8 @@ class PlacementEditorController(
             systemBack = systemBack,
             swipeLeft = swipeLeft,
             swipeRight = swipeRight,
+            volumeUp = volumeUp,
+            volumeDown = volumeDown,
         )
         circles.add(circle)
         selectedId = circle.id
@@ -850,6 +959,8 @@ class PlacementEditorController(
             swipeRight = c.swipeRight,
             swipeDistance = c.swipeDistance,
             swipeSpeed = c.swipeSpeed,
+            volumeUp = c.volumeUp,
+            volumeDown = c.volumeDown,
         )
     }
 
@@ -891,6 +1002,8 @@ class PlacementEditorController(
             swipeRight = swipeRight,
             swipeDistance = swipeDistance,
             swipeSpeed = swipeSpeed,
+            volumeUp = volumeUp,
+            volumeDown = volumeDown,
         )
     }
 
