@@ -67,6 +67,8 @@ data class Target(
     val mouseBack: Set<Int> = emptySet(),
     /** Mouse targets only: pointer speed, 1 (slowest) to 10. See `service/PointerMath.kt`. */
     val mouseSpeed: Int = MouseSettings.DEFAULT_SPEED,
+    /** Mouse targets only: the Dead zone setting in percent. A smaller stick push than this does not move the pointer. */
+    val mouseDeadZone: Int = MouseSettings.DEFAULT_DEAD_ZONE,
     /**
      * Mouse targets only: which way to push the stick to move the pointer up, in quarter turns
      * clockwise from normal: 0 = up, 1 = right, 2 = down, 3 = left. Lets a controller be held
@@ -139,13 +141,21 @@ object TurboSettings {
 @Serializable
 enum class MouseStick { LEFT, RIGHT }
 
-/** Limits for the mouse target's Speed stepper. */
+/** Limits for the mouse target's Speed and Dead zone steppers. */
 object MouseSettings {
     const val DEFAULT_SPEED = 5
     const val MIN_SPEED = 1
     const val MAX_SPEED = 10
 
     fun nextSpeed(current: Int, deltaSteps: Int): Int = (current + deltaSteps).coerceIn(MIN_SPEED, MAX_SPEED)
+
+    /** Dead zone in percent of a full stick push. 12 is the starting value for every new mouse. */
+    const val DEFAULT_DEAD_ZONE = 12
+    const val MIN_DEAD_ZONE = 5
+    const val MAX_DEAD_ZONE = 30
+
+    fun nextDeadZone(current: Int, deltaSteps: Int): Int =
+        (current + deltaSteps).coerceIn(MIN_DEAD_ZONE, MAX_DEAD_ZONE)
 }
 
 /**

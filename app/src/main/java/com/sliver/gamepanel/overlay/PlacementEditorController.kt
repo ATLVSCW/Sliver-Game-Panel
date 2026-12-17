@@ -48,6 +48,7 @@ class EditorCircle(
     mouseRightClick: Set<Int> = emptySet(),
     mouseBack: Set<Int> = emptySet(),
     mouseSpeed: Int = MouseSettings.DEFAULT_SPEED,
+    mouseDeadZone: Int = MouseSettings.DEFAULT_DEAD_ZONE,
     mouseUpDirection: Int = 0,
     mouseZoomIn: Set<Int> = emptySet(),
     mouseZoomOut: Set<Int> = emptySet(),
@@ -82,6 +83,7 @@ class EditorCircle(
     var volumeUp by mutableStateOf(volumeUp)
     var volumeDown by mutableStateOf(volumeDown)
     var mouseSpeed by mutableStateOf(mouseSpeed)
+    var mouseDeadZone by mutableStateOf(mouseDeadZone)
     var mouseUpDirection by mutableStateOf(mouseUpDirection)
     var mouseZoomDistance by mutableStateOf(mouseZoomDistance)
     var mouseZoomSpeed by mutableStateOf(mouseZoomSpeed)
@@ -856,6 +858,12 @@ class PlacementEditorController(
         c.mouseSpeed = MouseSettings.nextSpeed(c.mouseSpeed, if (faster) 1 else -1)
     }
 
+    /** Mouse target: Dead zone stepper (5% to 30%). */
+    fun stepSelectedMouseDeadZone(grow: Boolean) {
+        val c = selected?.takeIf { it.action == TargetAction.MOUSE } ?: return
+        c.mouseDeadZone = MouseSettings.nextDeadZone(c.mouseDeadZone, if (grow) 1 else -1)
+    }
+
     /** Turbo tap target: Speed stepper (taps per second, 1 to 11). */
     fun stepSelectedTurboSpeed(faster: Boolean) {
         val c = selected?.takeIf { it.action == TargetAction.TURBO_TAP } ?: return
@@ -946,6 +954,7 @@ class PlacementEditorController(
             mouseRightClick = c.mouseRightClick,
             mouseBack = c.mouseBack,
             mouseSpeed = c.mouseSpeed,
+            mouseDeadZone = c.mouseDeadZone,
             mouseUpDirection = c.mouseUpDirection,
             mouseZoomIn = c.mouseZoomIn,
             mouseZoomOut = c.mouseZoomOut,
@@ -989,6 +998,7 @@ class PlacementEditorController(
             mouseRightClick = mouseRightClick,
             mouseBack = mouseBack,
             mouseSpeed = mouseSpeed,
+            mouseDeadZone = mouseDeadZone,
             mouseUpDirection = mouseUpDirection,
             mouseZoomIn = mouseZoomIn,
             mouseZoomOut = mouseZoomOut,

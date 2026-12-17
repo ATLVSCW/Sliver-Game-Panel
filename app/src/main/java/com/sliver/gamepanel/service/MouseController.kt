@@ -176,7 +176,7 @@ class MouseController(
             rawStickY = stickY
             stickChangedAt = SystemClock.uptimeMillis()
         }
-        if (PointerMath.pushAmount(hypot(stickX, stickY)) > 0f) startFrameLoop()
+        if (PointerMath.pushAmount(hypot(stickX, stickY), PointerMath.deadZoneFraction(t.mouseDeadZone)) > 0f) startFrameLoop()
     }
 
     // ---- pointer movement ----
@@ -205,7 +205,7 @@ class MouseController(
                 stickY = 0f
             }
             val (sx, sy) = PointerMath.turnStick(stickX, stickY, t.mouseUpDirection)
-            val step = math.step(sx, sy, dt, w, t.mouseSpeed)
+            val step = math.step(sx, sy, dt, w, t.mouseSpeed, PointerMath.deadZoneFraction(t.mouseDeadZone))
             if (step.dxPx == 0f && step.dyPx == 0f && dt > 0f) {
                 frameLoopRunning = false
                 math.reset()

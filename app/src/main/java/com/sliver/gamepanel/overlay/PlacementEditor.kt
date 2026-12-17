@@ -667,6 +667,13 @@ private fun DeleteLabelBox(
                                 onMinus = { controller.stepSelectedMouseSpeed(false) },
                                 onPlus = { controller.stepSelectedMouseSpeed(true) },
                             )
+                            // Dead zone: how far the stick must be pushed before the pointer moves.
+                            CompactSetting(
+                                name = "Dead zone",
+                                valueText = "${sel.mouseDeadZone}%",
+                                onMinus = { controller.stepSelectedMouseDeadZone(false) },
+                                onPlus = { controller.stepSelectedMouseDeadZone(true) },
+                            )
                             // "Up direction": the bold arrow shows which way to push the stick for
                             // up; the turn button turns it a quarter turn clockwise.
                             Row(

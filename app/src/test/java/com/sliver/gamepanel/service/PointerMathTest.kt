@@ -71,4 +71,11 @@ class PointerMathTest {
         assertTrue(!PointerMath.isStaleNearCenter(0.2f, 999L))
         assertTrue(!PointerMath.isStaleNearCenter(0.5f, 60_000L))
     }
+
+    @Test
+    fun deadZoneSetting_changesWhereMovementStarts() {
+        assertEquals(0f, PointerMath.pushAmount(0.13f, PointerMath.deadZoneFraction(14)), 0f)
+        assertTrue(PointerMath.pushAmount(0.13f, PointerMath.deadZoneFraction(12)) > 0f)
+        assertEquals(PointerMath.Step(0f, 0f), PointerMath().step(0.2f, 0f, 0.016f, w, 5, PointerMath.deadZoneFraction(25)))
+    }
 }

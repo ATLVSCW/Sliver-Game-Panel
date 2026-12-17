@@ -36,11 +36,19 @@ class PointerMath {
      * @param dtSeconds time since the last frame (capped at [MAX_DT_S] so a stall does not jump).
      * @param screenWidthPx used to scale speed, so it feels the same on any screen size.
      * @param speed the Speed setting, 1..10.
+     * @param deadZone the Dead zone setting as a fraction of a full push (0.12 is 12%).
      */
-    fun step(stickX: Float, stickY: Float, dtSeconds: Float, screenWidthPx: Float, speed: Int): Step {
+    fun step(
+        stickX: Float,
+        stickY: Float,
+        dtSeconds: Float,
+        screenWidthPx: Float,
+        speed: Int,
+        deadZone: Float = INNER_DEAD_ZONE,
+    ): Step {
         val dt = dtSeconds.coerceIn(0f, MAX_DT_S)
         val magnitude = sqrt(stickX * stickX + stickY * stickY)
-        val push = pushAmount(magnitude)
+        val push = pushAmount(magnitude, deadZone)
         if (push <= 0f) {
             fullPushSeconds = 0f
             return Step(0f, 0f)
@@ -100,11 +108,19 @@ class PointerMath {
             else -> x to y
         }
 
-        /** Stick distance from center (0..~1.4) to push amount 0..1, after the round dead zone. */
-        fun pushAmount(magnitude: Float): Float {
-            if (magnitude <= INNER_DEAD_ZONE) return 0f
-            return ((magnitude - INNER_DEAD_ZONE) / (OUTER_DEAD_ZONE - INNER_DEAD_ZONE)).coerceIn(0f, 1f)
+        /**
+         * Stick distance from center (0..~1.4) to push amount 0..1, after the round dead zone.
+         * [deadZone] is the mouse's Dead zone setting as a fraction; [INNER_DEAD_ZONE] (12%) is the
+         * starting value.
+         */
+        fun pushAmount(magnitude: Float, deadZone: Float = INNER_DEAD_ZONE): Float {
+            val inner = deadZone.coerceIn(0f, OUTER_DEAD_ZONE - 0.05f)
+            if (magnitude <= inner) return 0f
+            return ((magnitude - inner) / (OUTER_DEAD_ZONE - inner)).coerceIn(0f, 1f)
         }
+
+        /** The Dead zone setting in percent as a fraction for [step] and [pushAmount]. */
+        fun deadZoneFraction(percent: Int): Float = percent / 100f
 
         /** Speed multiplier after [fullPushSeconds] of a full push: 1 at first, up to [BOOST_MAX]. */
         fun boostFor(fullPushSeconds: Float): Float {
