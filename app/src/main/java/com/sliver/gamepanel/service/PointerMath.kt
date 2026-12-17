@@ -72,6 +72,19 @@ class PointerMath {
         const val BOOST_MAX = 2f
         const val MAX_DT_S = 0.05f
 
+        /**
+         * Stale near-center reading: some tablets stop reporting the stick just before it settles
+         * at center after a slow release, so the last reading is a tiny push and the pointer creeps.
+         * A reading this close to center that has not changed for [STALE_CENTER_MS] counts as let go.
+         * Bigger pushes are never stopped this way, however still the thumb is held.
+         */
+        const val STALE_CENTER_MAX = 0.30f
+        const val STALE_CENTER_MS = 1000L
+
+        /** True when a near-center stick reading has sat unchanged long enough to count as let go. */
+        fun isStaleNearCenter(magnitude: Float, msSinceChange: Long): Boolean =
+            magnitude <= STALE_CENTER_MAX && msSinceChange >= STALE_CENTER_MS
+
         /** Speed 5 crosses about one screen width per second at a full push. */
         const val SCREEN_WIDTHS_PER_SECOND_PER_LEVEL = 0.2f
 

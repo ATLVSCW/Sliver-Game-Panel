@@ -59,6 +59,13 @@ class MouseController(
 
     private var stickX = 0f
     private var stickY = 0f
+
+    /** When the raw stick reading last changed (uptime ms), for the stale near-center check. */
+    private var stickChangedAt = 0L
+
+    /** The last raw stick reading, kept apart from [stickX]/[stickY], which a stale check can zero. */
+    private var rawStickX = 0f
+    private var rawStickY = 0f
     private var lastFrameNanos = 0L
     private var frameLoopRunning = false
 
@@ -158,6 +165,17 @@ class MouseController(
                 stickY = if (yAxis >= 0) event.getAxisValue(yAxis) else 0f
             }
         }
+        if (stickX == rawStickX && stickY == rawStickY) {
+            // Same raw reading as before (sent because another axis moved): keep a stale stop in place.
+            if (PointerMath.isStaleNearCenter(hypot(stickX, stickY), SystemClock.uptimeMillis() - stickChangedAt)) {
+                stickX = 0f
+                stickY = 0f
+            }
+        } else {
+            rawStickX = stickX
+            rawStickY = stickY
+            stickChangedAt = SystemClock.uptimeMillis()
+        }
         if (PointerMath.pushAmount(hypot(stickX, stickY)) > 0f) startFrameLoop()
     }
 
@@ -181,6 +199,11 @@ class MouseController(
             val dt = if (lastFrameNanos == 0L) 0f else (frameTimeNanos - lastFrameNanos) / 1_000_000_000f
             lastFrameNanos = frameTimeNanos
             val (w, h) = screenSize()
+            // A tiny push that has not changed for a while is a missed release: treat it as let go.
+            if (PointerMath.isStaleNearCenter(hypot(stickX, stickY), SystemClock.uptimeMillis() - stickChangedAt)) {
+                stickX = 0f
+                stickY = 0f
+            }
             val (sx, sy) = PointerMath.turnStick(stickX, stickY, t.mouseUpDirection)
             val step = math.step(sx, sy, dt, w, t.mouseSpeed)
             if (step.dxPx == 0f && step.dyPx == 0f && dt > 0f) {

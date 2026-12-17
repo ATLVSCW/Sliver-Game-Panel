@@ -64,4 +64,11 @@ class PointerMathTest {
         assertTurn(-1f, 0f, PointerMath.turnStick(1f, 0f, 2))
         assertTurn(0f, 1f, PointerMath.turnStick(1f, 0f, 3))
     }
+
+    @Test
+    fun staleNearCenter_onlyTinyPushesHeldUnchangedForASecond() {
+        assertTrue(PointerMath.isStaleNearCenter(0.2f, 1000L))
+        assertTrue(!PointerMath.isStaleNearCenter(0.2f, 999L))
+        assertTrue(!PointerMath.isStaleNearCenter(0.5f, 60_000L))
+    }
 }
