@@ -88,8 +88,12 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           chmod +x gradlew
+          # Every build, test or official, has the same Android version code, so any of them can
+          # be installed over any other, older over newer included. Android refuses to install a
+          # lower version code over a higher one. Builds made before this change (Build 8 and
+          # earlier, Official Release 2 and earlier) have lower codes and cannot go over newer ones.
           ./gradlew --no-daemon assembleRelease \
-            -PappVersionCode=${{ github.run_number }} \
+            -PappVersionCode=1000 \
             -PappVersionName=${{ steps.meta.outputs.tag }}
 
       - name: Rename APK
