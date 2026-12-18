@@ -100,30 +100,6 @@ class MouseController(
         addPointerIfNeeded()
         pointerView?.setPointerHeight(pointerHeightPx(newTarget))
         wake()
-        val settings = "mouse on: stick=${newTarget.mouseStick} speed=${newTarget.mouseSpeed} " +
-            "dead zone=${newTarget.mouseDeadZone}%"
-        if (settings != testLogSettings) {
-            testLogSettings = settings
-            StickTestLog.note(SystemClock.uptimeMillis(), settings)
-        }
-    }
-
-    // ---- stick test record (see [StickTestLog]) ----
-
-    /** The last settings and controller lines written, so each is written only when it changes. */
-    private var testLogSettings = ""
-    private var testLogDeviceId = Int.MIN_VALUE
-
-    /**
-     * Set by the service to a key event's own time stamp while that event is being handled (0
-     * otherwise), so a click's delivery delay can be written down.
-     */
-    var keyEventTime = 0L
-
-    private fun logKey(what: String) {
-        val now = SystemClock.uptimeMillis()
-        val lag = if (keyEventTime > 0L) " lag=${now - keyEventTime}" else ""
-        StickTestLog.note(now, what + lag)
     }
 
     /** True if [keyCode] is one of the mouse's inputs (so it should be consumed, not passed on). */
@@ -141,12 +117,10 @@ class MouseController(
             downKeys.add(keyCode)
             if (!leftHeld && t.mouseLeftClick.isNotEmpty() && downKeys.containsAll(t.mouseLeftClick)) {
                 leftHeld = true
-                logKey("left click down")
                 leftDown()
             }
             if (!rightHeld && t.mouseRightClick.isNotEmpty() && downKeys.containsAll(t.mouseRightClick)) {
                 rightHeld = true
-                logKey("right click down")
                 rightClick()
             }
             if (!backHeld && t.mouseBack.isNotEmpty() && downKeys.containsAll(t.mouseBack)) {
@@ -165,7 +139,6 @@ class MouseController(
             downKeys.remove(keyCode)
             if (leftHeld && keyCode in t.mouseLeftClick) {
                 leftHeld = false
-                logKey("left click up")
                 leftUp()
             }
             if (rightHeld && keyCode in t.mouseRightClick) rightHeld = false
@@ -192,17 +165,6 @@ class MouseController(
                 stickY = if (yAxis >= 0) event.getAxisValue(yAxis) else 0f
             }
         }
-        val now = SystemClock.uptimeMillis()
-        if (event.deviceId != testLogDeviceId) {
-            testLogDeviceId = event.deviceId
-            StickTestLog.note(now, "controller: ${event.device?.name ?: "unknown"}")
-        }
-        if (stickX != rawStickX || stickY != rawStickY) {
-            StickTestLog.stick(
-                now, event.eventTime, stickX, stickY, event.historySize,
-                PointerMath.deadZoneFraction(t.mouseDeadZone),
-            )
-        }
         if (stickX == rawStickX && stickY == rawStickY) {
             // Same raw reading as before (sent because another axis moved): keep a stale stop in place.
             if (PointerMath.isStaleNearCenter(hypot(stickX, stickY), SystemClock.uptimeMillis() - stickChangedAt)) {
@@ -223,7 +185,6 @@ class MouseController(
         if (frameLoopRunning) return
         frameLoopRunning = true
         lastFrameNanos = 0L
-        StickTestLog.note(SystemClock.uptimeMillis(), "pointer starts moving")
         Choreographer.getInstance().postFrameCallback(frameCallback)
     }
 
@@ -238,14 +199,8 @@ class MouseController(
             val dt = if (lastFrameNanos == 0L) 0f else (frameTimeNanos - lastFrameNanos) / 1_000_000_000f
             lastFrameNanos = frameTimeNanos
             val (w, h) = screenSize()
-            if (dt > SLOW_FRAME_S) {
-                StickTestLog.note(SystemClock.uptimeMillis(), "slow frame ${(dt * 1000).toInt()} ms")
-            }
             // A tiny push that has not changed for a while is a missed release: treat it as let go.
             if (PointerMath.isStaleNearCenter(hypot(stickX, stickY), SystemClock.uptimeMillis() - stickChangedAt)) {
-                if (stickX != 0f || stickY != 0f) {
-                    StickTestLog.note(SystemClock.uptimeMillis(), "stopped by the 1 second near-center rule")
-                }
                 stickX = 0f
                 stickY = 0f
             }
@@ -255,7 +210,6 @@ class MouseController(
                 frameLoopRunning = false
                 math.reset()
                 edgePushStartedAt = 0L
-                StickTestLog.note(SystemClock.uptimeMillis(), "pointer stops")
                 return
             }
             lastX = (lastX + step.dxPx).coerceIn(0f, w - 1f)
@@ -388,7 +342,6 @@ class MouseController(
         fingerStroke = null
         val last = prev.continueStroke(segment(fingerX, fingerY, lastX, lastY), 0L, MOVE_MS, false)
         sendFinger(last)
-        StickTestLog.note(SystemClock.uptimeMillis(), "finger lifted")
     }
 
     private fun sendFinger(stroke: GestureDescription.StrokeDescription): Boolean {
@@ -608,8 +561,6 @@ class MouseController(
 
     companion object {
         private const val TAG = "SliverMouse"
-        /** A frame this long after the one before it is written to the stick test record. */
-        private const val SLOW_FRAME_S = 0.05f
         const val FADE_AFTER_MS = 5_000L
         const val FADED_ALPHA = 0.33f
         const val DEFAULT_POINTER_DP = 24f
