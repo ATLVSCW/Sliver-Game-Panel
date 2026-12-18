@@ -1,5 +1,10 @@
 package com.sliver.gamepanel.overlay
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.os.Build
+import android.os.SystemClock
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -21,16 +26,24 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.border
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sliver.gamepanel.data.model.ShelfSizingMode
 import com.sliver.gamepanel.data.model.SliverStyle
 import com.sliver.gamepanel.data.model.TemperatureUnit
+import com.sliver.gamepanel.service.StickTestLog
+import kotlinx.coroutines.delay
 import com.sliver.gamepanel.ui.theme.DrawerDivider
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -188,7 +201,82 @@ fun ShelfStatsTab(
             mode = shelfSizingMode,
             onModeChange = onShelfSizingModeChange,
         )
+        StickTestRow()
     }
+}
+
+/**
+ * Stick test: copies the running record of what the stick mouse's controller sent ([StickTestLog])
+ * to the clipboard, then clears it, so it can be pasted into a chat to find out why the pointer
+ * sometimes keeps moving after the stick is let go. A testing tool, kept at the very bottom.
+ */
+@Composable
+private fun StickTestRow() {
+    val context = LocalContext.current
+    var copied by remember { mutableStateOf(false) }
+    if (copied) {
+        LaunchedEffect(Unit) {
+            delay(1500L)
+            copied = false
+        }
+    }
+    val onCopy = {
+        val text = StickTestLog.copyAndClear(SystemClock.uptimeMillis(), stickTestHeader(context))
+        runCatching {
+            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            clipboard.setPrimaryClip(ClipData.newPlainText("Sliver stick test", text))
+        }
+        copied = true
+    }
+    ShelfCard {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(text = "Stick test", style = StatLabel, color = Ink, fontWeight = FontWeight.Bold)
+                Text(
+                    text = "Records what the mouse stick sends. Copy it right after a problem, then paste it into a chat. Copying clears it.",
+                    style = StatCaption,
+                    color = Ink,
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .padding(start = 8.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Seam.copy(alpha = 0.5f))
+                    .pointerInput(Unit) {
+                        awaitEachGesture {
+                            awaitFirstDown()
+                            val up = waitForUpOrCancellation()
+                            if (up != null) onCopy()
+                        }
+                    }
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = if (copied) "Copied" else "Copy",
+                    style = StatLabel,
+                    color = Ink,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
+    }
+}
+
+/** The first lines of a copied stick test: which build and which tablet it came from. */
+private fun stickTestHeader(context: Context): String {
+    val version = runCatching {
+        context.packageManager.getPackageInfo(context.packageName, 0).versionName
+    }.getOrNull() ?: "unknown"
+    return "Sliver Game Panel stick test\n" +
+        "app: $version\n" +
+        "tablet: ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}\n" +
+        "times are seconds; gap and lag are milliseconds"
 }
 
 /** Small section header separating the Display settings (task 21) from the metrics above. */

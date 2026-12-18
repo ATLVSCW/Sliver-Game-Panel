@@ -458,7 +458,15 @@ class SliverAccessibilityService : AccessibilityService() {
      * result. On a completed binding ([KeyCaptureDecision.firedTarget] non-null) it dispatches the
      * P5 tap + confirmation flash — see [onBoundTargetFired].
      */
-    override fun onKeyEvent(event: KeyEvent): Boolean = handleInput(event.keyCode, event.action)
+    override fun onKeyEvent(event: KeyEvent): Boolean {
+        // The event's own time stamp, for the stick test record (see [StickTestLog]).
+        mouse.keyEventTime = event.eventTime
+        try {
+            return handleInput(event.keyCode, event.action)
+        } finally {
+            mouse.keyEventTime = 0L
+        }
+    }
 
     /** One press or release, from a key event or a stick direction. Returns true to consume it. */
     private fun handleInput(keyCode: Int, action: Int): Boolean {
