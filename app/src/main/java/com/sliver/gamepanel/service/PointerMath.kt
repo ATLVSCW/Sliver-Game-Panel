@@ -81,17 +81,21 @@ class PointerMath {
         const val MAX_DT_S = 0.05f
 
         /**
-         * Stale near-center reading: some tablets stop reporting the stick just before it settles
-         * at center after a slow release, so the last reading is a tiny push and the pointer creeps.
-         * A reading this close to center that has not changed for [STALE_CENTER_MS] counts as let go.
-         * Bigger pushes are never stopped this way, however still the thumb is held.
+         * Frozen reading: on some tablets the stick's "let go" reading reaches the app late, so the
+         * pointer keeps moving on the last reading it got. A reading that has not changed at all for
+         * [FROZEN_MS] counts as let go, and the pointer moves again as soon as a new reading arrives.
+         * A full push (above [FROZEN_MAX]) is never stopped this way, so the stick can be held all
+         * the way over to cross the screen.
+         *
+         * Trade-off: holding the stick perfectly still at a partial push also stops the pointer.
+         * (Before this, only readings within 30% of center were stopped, after a full second.)
          */
-        const val STALE_CENTER_MAX = 0.30f
-        const val STALE_CENTER_MS = 1000L
+        const val FROZEN_MAX = 0.90f
+        const val FROZEN_MS = 330L
 
-        /** True when a near-center stick reading has sat unchanged long enough to count as let go. */
-        fun isStaleNearCenter(magnitude: Float, msSinceChange: Long): Boolean =
-            magnitude <= STALE_CENTER_MAX && msSinceChange >= STALE_CENTER_MS
+        /** True when a stick reading below a full push has sat unchanged long enough to count as let go. */
+        fun isFrozenReading(magnitude: Float, msSinceChange: Long): Boolean =
+            magnitude <= FROZEN_MAX && msSinceChange >= FROZEN_MS
 
         /** Speed 5 crosses about one screen width per second at a full push. */
         const val SCREEN_WIDTHS_PER_SECOND_PER_LEVEL = 0.2f

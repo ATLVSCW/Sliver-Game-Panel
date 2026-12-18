@@ -66,10 +66,16 @@ class PointerMathTest {
     }
 
     @Test
-    fun staleNearCenter_onlyTinyPushesHeldUnchangedForASecond() {
-        assertTrue(PointerMath.isStaleNearCenter(0.2f, 1000L))
-        assertTrue(!PointerMath.isStaleNearCenter(0.2f, 999L))
-        assertTrue(!PointerMath.isStaleNearCenter(0.5f, 60_000L))
+    fun frozenReading_stopsAnyPushBelowFullHeldUnchangedForAThirdOfASecond() {
+        assertTrue(PointerMath.isFrozenReading(0.2f, 330L))
+        assertTrue(PointerMath.isFrozenReading(0.9f, 330L))
+        assertTrue(!PointerMath.isFrozenReading(0.5f, 329L))
+    }
+
+    @Test
+    fun frozenReading_neverStopsAFullPush() {
+        assertTrue(!PointerMath.isFrozenReading(0.95f, 60_000L))
+        assertTrue(!PointerMath.isFrozenReading(1.2f, 60_000L))
     }
 
     @Test
