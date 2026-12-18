@@ -60,10 +60,10 @@ class MouseController(
     private var stickX = 0f
     private var stickY = 0f
 
-    /** When the raw stick reading last changed (uptime ms), for the frozen reading check. */
+    /** When the raw stick reading last changed (uptime ms), for the stale near-center check. */
     private var stickChangedAt = 0L
 
-    /** The last raw stick reading, kept apart from [stickX]/[stickY], which a frozen check can zero. */
+    /** The last raw stick reading, kept apart from [stickX]/[stickY], which a stale check can zero. */
     private var rawStickX = 0f
     private var rawStickY = 0f
     private var lastFrameNanos = 0L
@@ -166,8 +166,8 @@ class MouseController(
             }
         }
         if (stickX == rawStickX && stickY == rawStickY) {
-            // Same raw reading as before (sent because another axis moved): keep a frozen stop in place.
-            if (PointerMath.isFrozenReading(hypot(stickX, stickY), SystemClock.uptimeMillis() - stickChangedAt)) {
+            // Same raw reading as before (sent because another axis moved): keep a stale stop in place.
+            if (PointerMath.isStaleNearCenter(hypot(stickX, stickY), SystemClock.uptimeMillis() - stickChangedAt)) {
                 stickX = 0f
                 stickY = 0f
             }
@@ -199,8 +199,8 @@ class MouseController(
             val dt = if (lastFrameNanos == 0L) 0f else (frameTimeNanos - lastFrameNanos) / 1_000_000_000f
             lastFrameNanos = frameTimeNanos
             val (w, h) = screenSize()
-            // A reading that has not changed for a while is a late or missed release: treat it as let go.
-            if (PointerMath.isFrozenReading(hypot(stickX, stickY), SystemClock.uptimeMillis() - stickChangedAt)) {
+            // A tiny push that has not changed for a while is a missed release: treat it as let go.
+            if (PointerMath.isStaleNearCenter(hypot(stickX, stickY), SystemClock.uptimeMillis() - stickChangedAt)) {
                 stickX = 0f
                 stickY = 0f
             }
