@@ -861,6 +861,7 @@ class OverlayService : Service() {
             ?: profilesState.profiles.firstOrNull()
         editorProfileId = activeProfile?.id
 
+        UnknownButtonNumbers.load(this)
         val displayMetrics = resources.displayMetrics
         val controller = PlacementEditorController(
             initialProfile = activeProfile,

@@ -60,4 +60,32 @@ class BindableKeysTest {
             KeyEvent.KEYCODE_POWER,
         ).forEach { assertFalse(BindableKeys.isBindable(it)) }
     }
+
+    @Test
+    fun `unlisted key from a controller can be mapped`() {
+        assertTrue(BindableKeys.isMappableUnlisted(300, fromExternalDevice = true))
+    }
+
+    @Test
+    fun `unlisted key from the tablet itself cannot be mapped`() {
+        assertFalse(BindableKeys.isMappableUnlisted(300, fromExternalDevice = false))
+    }
+
+    @Test
+    fun `system keys are never mapped, even from a controller`() {
+        listOf(
+            KeyEvent.KEYCODE_BACK,
+            KeyEvent.KEYCODE_HOME,
+            KeyEvent.KEYCODE_APP_SWITCH,
+            KeyEvent.KEYCODE_POWER,
+        ).forEach {
+            assertTrue(BindableKeys.isSystemKey(it))
+            assertFalse(BindableKeys.isMappableUnlisted(it, fromExternalDevice = true))
+        }
+    }
+
+    @Test
+    fun `listed keys are not counted as unlisted`() {
+        assertFalse(BindableKeys.isMappableUnlisted(KeyEvent.KEYCODE_BUTTON_A, fromExternalDevice = true))
+    }
 }

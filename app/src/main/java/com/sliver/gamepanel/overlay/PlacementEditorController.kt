@@ -702,7 +702,12 @@ class PlacementEditorController(
         // movement itself is captured through [onStickChange], so the right direction is assigned.
         if ((event.flags and KeyEvent.FLAG_FALLBACK) != 0) return true
         val keyCode = event.keyCode
-        if (!isBindableKey(keyCode)) return false
+        // Listed keys, plus any other key from a controller or keyboard (Android's system keys
+        // excepted), so buttons with no standard name can be mapped too.
+        val fromExternalDevice = event.device?.isExternal == true
+        if (!isBindableKey(keyCode) &&
+            !BindableKeys.isMappableUnlisted(keyCode, fromExternalDevice)
+        ) return false
         // Move takes only a stick: swallow button presses while it waits.
         if (mouseWaitingRow == MouseRow.MOVE) return true
         when (event.action) {

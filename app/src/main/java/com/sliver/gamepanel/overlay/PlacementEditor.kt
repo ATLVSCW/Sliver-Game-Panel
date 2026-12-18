@@ -2,6 +2,7 @@ package com.sliver.gamepanel.overlay
 
 import android.view.KeyEvent
 import com.sliver.gamepanel.service.BindableKeys
+import com.sliver.gamepanel.service.UnknownButtonNumbers
 import com.sliver.gamepanel.service.StickKeys
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -1535,7 +1536,11 @@ private fun keycodeGlyph(keyCode: Int): String = when (keyCode) {
     KeyEvent.KEYCODE_DPAD_RIGHT -> "→"
     KeyEvent.KEYCODE_DPAD_CENTER -> "●"
     else -> StickKeys.glyph(keyCode)
-        ?: if (BindableKeys.isKeyboardKey(keyCode)) "⌨" + keyboardKeyName(keyCode) else keyCode.toString()
+        ?: when {
+            BindableKeys.isKeyboardKey(keyCode) -> "⌨" + keyboardKeyName(keyCode)
+            BindableKeys.isBindable(keyCode) -> keyCode.toString()
+            else -> "Unknown " + UnknownButtonNumbers.numberFor(keyCode)
+        }
 }
 
 /**

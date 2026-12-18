@@ -165,9 +165,10 @@ class KeyCaptureResolver {
             return KeyCaptureDecision(consume = false, firedTarget = null, releasedTargets = stranded)
         }
 
-        // Only bindable keys (controller buttons, D-pad, and the common keyboard keys listed in
-        // [BindableKeys]) are ever candidates; never touch (or track) anything else.
-        if (!BindableKeys.isBindable(keyCode)) return KeyCaptureDecision.PASS_THROUGH
+        // Android's system keys (Back, Home, Recents, Power) are never candidates; never touch (or
+        // track) them. Any other key can be mapped: the listed keys in [BindableKeys], plus unlisted
+        // controller buttons the editor took. An unbound key still passes through below.
+        if (BindableKeys.isSystemKey(keyCode)) return KeyCaptureDecision.PASS_THROUGH
 
         // Unbound controller button: passes through untouched (and is not tracked). A component of a
         // *currently held* target counts as relevant even if [targets] no longer contains it (the

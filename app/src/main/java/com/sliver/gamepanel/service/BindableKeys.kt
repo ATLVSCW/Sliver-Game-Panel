@@ -153,6 +153,29 @@ object BindableKeys {
     fun isBindable(keyCode: Int): Boolean =
         keyCode in CONTROLLER_KEYCODES || keyCode in KEYBOARD_KEYCODES || keyCode in StickKeys.STICK_CODES
 
+    /**
+     * Android's own system keys: Back, Home, Recents, and Power. These are never mapped, even when
+     * they come from a controller, so the tablet's own navigation always keeps working.
+     */
+    private val SYSTEM_KEYCODES: Set<Int> = setOf(
+        KeyEvent.KEYCODE_BACK,
+        KeyEvent.KEYCODE_HOME,
+        KeyEvent.KEYCODE_APP_SWITCH,
+        KeyEvent.KEYCODE_POWER,
+    )
+
+    /** True if [keyCode] is one of Android's system keys (Back, Home, Recents, Power). */
+    fun isSystemKey(keyCode: Int): Boolean = keyCode in SYSTEM_KEYCODES
+
+    /**
+     * True if a key that is not on the lists above can still be mapped: it came from a controller or
+     * other plugged-in or Bluetooth device ([fromExternalDevice]) and is not a system key. This is how
+     * buttons with no standard name (like extra buttons in the middle of some controllers) can be
+     * mapped. Such a button shows as "Unknown 1", "Unknown 2", and so on ([UnknownButtonNumbers]).
+     */
+    fun isMappableUnlisted(keyCode: Int, fromExternalDevice: Boolean): Boolean =
+        fromExternalDevice && !isBindable(keyCode) && !isSystemKey(keyCode)
+
     /** True if [keyCode] is one of the keyboard keys (not a controller button or D-pad key). */
     fun isKeyboardKey(keyCode: Int): Boolean = keyCode in KEYBOARD_KEYCODES
 }

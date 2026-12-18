@@ -198,6 +198,31 @@ class KeyCaptureResolverTest {
     }
 
     @Test
+    fun `bound unlisted controller button is consumed and fires its target`() {
+        val resolver = KeyCaptureResolver()
+        val unlisted = 300 // not a standard keycode, like an extra button in a controller's middle
+        val bound = target(unlisted)
+
+        val down = resolver.down(unlisted, targets = listOf(bound))
+        val up = resolver.up(unlisted, targets = listOf(bound))
+
+        assertTrue(down.consume)
+        assertEquals(bound, down.firedTarget)
+        assertTrue(up.consume)
+        assertEquals(listOf(bound), up.releasedTargets)
+    }
+
+    @Test
+    fun `unbound unlisted key passes through`() {
+        val resolver = KeyCaptureResolver()
+
+        val decision = resolver.down(300, targets = listOf(target(A)))
+
+        assertFalse(decision.consume)
+        assertNull(decision.firedTarget)
+    }
+
+    @Test
     fun `unbound keyboard key passes through`() {
         val resolver = KeyCaptureResolver()
         val bound = target(A)
