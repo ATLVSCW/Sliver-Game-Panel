@@ -464,7 +464,7 @@ class SliverAccessibilityService : AccessibilityService() {
      */
     override fun onKeyEvent(event: KeyEvent): Boolean {
         ControllerTestRecorder.key("play", event)
-        return handleInput(event.keyCode, event.action)
+        return handleInput(BindableKeys.resolveKeyCode(event.keyCode, event.scanCode), event.action)
     }
 
     /** One press or release, from a key event or a stick direction. Returns true to consume it. */

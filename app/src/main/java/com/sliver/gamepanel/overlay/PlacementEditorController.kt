@@ -701,7 +701,7 @@ class PlacementEditorController(
         // Arrow presses that Android made up from stick or D-pad movement: swallow them. The
         // movement itself is captured through [onStickChange], so the right direction is assigned.
         if ((event.flags and KeyEvent.FLAG_FALLBACK) != 0) return true
-        val keyCode = event.keyCode
+        val keyCode = BindableKeys.resolveKeyCode(event.keyCode, event.scanCode)
         // Listed keys, plus any other key from a controller or keyboard (Android's system keys
         // excepted), so buttons with no standard name can be mapped too.
         val fromExternalDevice = event.device?.isExternal == true

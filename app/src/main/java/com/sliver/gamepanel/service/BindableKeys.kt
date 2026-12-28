@@ -176,6 +176,42 @@ object BindableKeys {
     fun isMappableUnlisted(keyCode: Int, fromExternalDevice: Boolean): Boolean =
         fromExternalDevice && !isBindable(keyCode) && !isSystemKey(keyCode)
 
+    /**
+     * The code to use for a key event, from its Android key code and its hardware button number
+     * ([scanCode]).
+     *
+     * Android gives some buttons no key code (code 0). All such buttons then look like the same
+     * button, although their hardware numbers differ. Example: a Nintendo Switch Pro Controller's
+     * D-pad arrives as four buttons with code 0. So when the key code is 0:
+     *
+     * 1. The four D-pad hardware numbers (Linux `BTN_DPAD_UP` to `BTN_DPAD_RIGHT`) become the normal
+     *    D-pad key codes, so they map and show like any other D-pad.
+     * 2. Any other button gets a code of its own, [SCAN_CODE_BASE] plus its hardware number, well
+     *    above every Android key code and the stick codes in [StickKeys]. It shows as "Unknown 1",
+     *    "Unknown 2", and so on.
+     *
+     * A button that has a key code keeps it, so nothing changes for it.
+     */
+    fun resolveKeyCode(keyCode: Int, scanCode: Int): Int {
+        if (keyCode != KeyEvent.KEYCODE_UNKNOWN) return keyCode
+        return when {
+            scanCode == SCAN_DPAD_UP -> KeyEvent.KEYCODE_DPAD_UP
+            scanCode == SCAN_DPAD_DOWN -> KeyEvent.KEYCODE_DPAD_DOWN
+            scanCode == SCAN_DPAD_LEFT -> KeyEvent.KEYCODE_DPAD_LEFT
+            scanCode == SCAN_DPAD_RIGHT -> KeyEvent.KEYCODE_DPAD_RIGHT
+            scanCode > 0 -> SCAN_CODE_BASE + scanCode
+            else -> keyCode
+        }
+    }
+
+    /** Added to a hardware button number to make the code of a button Android gave no key code. */
+    const val SCAN_CODE_BASE = 0x20000
+
+    private const val SCAN_DPAD_UP = 544
+    private const val SCAN_DPAD_DOWN = 545
+    private const val SCAN_DPAD_LEFT = 546
+    private const val SCAN_DPAD_RIGHT = 547
+
     /** True if [keyCode] is one of the keyboard keys (not a controller button or D-pad key). */
     fun isKeyboardKey(keyCode: Int): Boolean = keyCode in KEYBOARD_KEYCODES
 }

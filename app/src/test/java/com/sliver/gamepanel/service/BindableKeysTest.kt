@@ -1,6 +1,7 @@
 package com.sliver.gamepanel.service
 
 import android.view.KeyEvent
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -87,5 +88,34 @@ class BindableKeysTest {
     @Test
     fun `listed keys are not counted as unlisted`() {
         assertFalse(BindableKeys.isMappableUnlisted(KeyEvent.KEYCODE_BUTTON_A, fromExternalDevice = true))
+    }
+
+    @Test
+    fun `a button with a key code keeps it`() {
+        assertEquals(KeyEvent.KEYCODE_BUTTON_A, BindableKeys.resolveKeyCode(KeyEvent.KEYCODE_BUTTON_A, 304))
+        assertEquals(KeyEvent.KEYCODE_DPAD_LEFT, BindableKeys.resolveKeyCode(KeyEvent.KEYCODE_DPAD_LEFT, 105))
+    }
+
+    @Test
+    fun `D-pad buttons with no key code become the D-pad keys`() {
+        assertEquals(KeyEvent.KEYCODE_DPAD_UP, BindableKeys.resolveKeyCode(KeyEvent.KEYCODE_UNKNOWN, 544))
+        assertEquals(KeyEvent.KEYCODE_DPAD_DOWN, BindableKeys.resolveKeyCode(KeyEvent.KEYCODE_UNKNOWN, 545))
+        assertEquals(KeyEvent.KEYCODE_DPAD_LEFT, BindableKeys.resolveKeyCode(KeyEvent.KEYCODE_UNKNOWN, 546))
+        assertEquals(KeyEvent.KEYCODE_DPAD_RIGHT, BindableKeys.resolveKeyCode(KeyEvent.KEYCODE_UNKNOWN, 547))
+    }
+
+    @Test
+    fun `other buttons with no key code each get their own code`() {
+        val one = BindableKeys.resolveKeyCode(KeyEvent.KEYCODE_UNKNOWN, 700)
+        val two = BindableKeys.resolveKeyCode(KeyEvent.KEYCODE_UNKNOWN, 701)
+        assertEquals(BindableKeys.SCAN_CODE_BASE + 700, one)
+        assertTrue(one != two)
+        assertFalse(BindableKeys.isBindable(one))
+        assertTrue(BindableKeys.isMappableUnlisted(one, fromExternalDevice = true))
+    }
+
+    @Test
+    fun `no key code and no hardware number stays as it is`() {
+        assertEquals(KeyEvent.KEYCODE_UNKNOWN, BindableKeys.resolveKeyCode(KeyEvent.KEYCODE_UNKNOWN, 0))
     }
 }

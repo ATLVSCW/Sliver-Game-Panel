@@ -131,6 +131,7 @@ object ControllerTestRecorder {
     /** A key or direction code as a name plus its number, such as "DPAD_LEFT(21)". */
     fun codeName(code: Int): String {
         StickKeys.glyph(code)?.let { return "$it($code)" }
+        if (code > BindableKeys.SCAN_CODE_BASE) return "scan" + (code - BindableKeys.SCAN_CODE_BASE) + "($code)"
         return KeyEvent.keyCodeToString(code).removePrefix("KEYCODE_") + "($code)"
     }
 
