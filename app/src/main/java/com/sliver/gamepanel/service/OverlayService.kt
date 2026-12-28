@@ -1598,6 +1598,7 @@ private class EditorWindowRoot(
     private val controller: PlacementEditorController,
 ) : android.widget.FrameLayout(context) {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (controller.isCapturing) ControllerTestRecorder.key("setup", event)
         if (controller.isCapturing && controller.onKeyEvent(event)) return true
         return super.dispatchKeyEvent(event)
     }
@@ -1607,7 +1608,9 @@ private class EditorWindowRoot(
 
     override fun dispatchGenericMotionEvent(event: android.view.MotionEvent): Boolean {
         if (controller.isCapturing) {
+            ControllerTestRecorder.motion("setup", event)
             val changes = stickTracker.update(event)
+            changes.forEach { ControllerTestRecorder.direction("setup", it.code, it.pressed) }
             if ((event.source and android.view.InputDevice.SOURCE_JOYSTICK) == android.view.InputDevice.SOURCE_JOYSTICK) {
                 changes.forEach { controller.onStickChange(it.code, it.pressed) }
                 return true

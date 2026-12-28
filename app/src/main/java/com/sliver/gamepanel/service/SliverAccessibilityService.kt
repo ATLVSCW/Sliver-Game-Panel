@@ -175,6 +175,8 @@ class SliverAccessibilityService : AccessibilityService() {
                 val active = state.profiles.firstOrNull { it.id == state.activeProfileId }
                     ?: state.profiles.firstOrNull()
                 activeProfileTargetsCache = active?.targets.orEmpty()
+                // Controller test record (a testing tool): what each button is set to.
+                ControllerTestLog.bindings = ControllerTestRecorder.describeBindings(activeProfileTargetsCache)
                 mainHandler.post { refreshStickListening() }
             }
         }
@@ -436,8 +438,10 @@ class SliverAccessibilityService : AccessibilityService() {
 
     /** Controller movement, while [listeningToSticks]: each direction works like a button. */
     override fun onMotionEvent(event: MotionEvent) {
+        ControllerTestRecorder.motion("play", event)
         mouse.onMotion(event)
         for (change in stickTracker.update(event)) {
+            ControllerTestRecorder.direction("play", change.code, change.pressed)
             handleInput(change.code, if (change.pressed) KeyEvent.ACTION_DOWN else KeyEvent.ACTION_UP)
         }
     }
@@ -458,7 +462,10 @@ class SliverAccessibilityService : AccessibilityService() {
      * result. On a completed binding ([KeyCaptureDecision.firedTarget] non-null) it dispatches the
      * P5 tap + confirmation flash — see [onBoundTargetFired].
      */
-    override fun onKeyEvent(event: KeyEvent): Boolean = handleInput(event.keyCode, event.action)
+    override fun onKeyEvent(event: KeyEvent): Boolean {
+        ControllerTestRecorder.key("play", event)
+        return handleInput(event.keyCode, event.action)
+    }
 
     /** One press or release, from a key event or a stick direction. Returns true to consume it. */
     private fun handleInput(keyCode: Int, action: Int): Boolean {
