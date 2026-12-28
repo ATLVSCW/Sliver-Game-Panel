@@ -202,7 +202,13 @@ fun ShelfStatsTab(
             mode = shelfSizingMode,
             onModeChange = onShelfSizingModeChange,
         )
-        ControllerTestRow()
+        // Testing tool: test builds only (see [ControllerTestLog]).
+        val testContext = LocalContext.current
+        val isTestBuild = remember {
+            ControllerTestRecorder.init(testContext)
+            ControllerTestLog.enabled
+        }
+        if (isTestBuild) ControllerTestRow()
     }
 }
 

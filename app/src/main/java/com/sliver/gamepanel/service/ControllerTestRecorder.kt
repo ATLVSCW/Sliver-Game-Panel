@@ -1,5 +1,6 @@
 package com.sliver.gamepanel.service
 
+import android.content.Context
 import android.os.SystemClock
 import android.view.InputDevice
 import android.view.KeyEvent
@@ -20,8 +21,17 @@ object ControllerTestRecorder {
     /** The last movement values written for each controller and axis, to leave out repeats. */
     private val lastAxis = HashMap<Long, Float>()
 
+    /** Turns the record on in test builds and leaves it off in official releases. */
+    fun init(context: Context) {
+        val version = runCatching {
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName
+        }.getOrNull()
+        ControllerTestLog.enabled = ControllerTestLog.isTestBuild(version)
+    }
+
     /** A real key event from Android. Held-key repeats are left out. */
     fun key(where: String, event: KeyEvent) {
+        if (!ControllerTestLog.enabled) return
         if (event.repeatCount > 0) return
         val action = when (event.action) {
             KeyEvent.ACTION_DOWN -> "down"
@@ -39,6 +49,7 @@ object ControllerTestRecorder {
      * line for that controller. The line lists every axis that is off center.
      */
     fun motion(where: String, event: MotionEvent) {
+        if (!ControllerTestLog.enabled) return
         if ((event.source and InputDevice.SOURCE_JOYSTICK) != InputDevice.SOURCE_JOYSTICK) return
         val device = event.device ?: return
         val ranges = device.motionRanges.filter {
@@ -72,6 +83,7 @@ object ControllerTestRecorder {
 
     /** A direction press or release that Sliver made from movement (see [StickDirectionTracker]). */
     fun direction(where: String, code: Int, pressed: Boolean) {
+        if (!ControllerTestLog.enabled) return
         val text = "$where direction " + (if (pressed) "press " else "release ") + codeName(code)
         ControllerTestLog.note(SystemClock.uptimeMillis(), text)
     }

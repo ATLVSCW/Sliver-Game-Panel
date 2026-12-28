@@ -9,6 +9,9 @@ import java.util.Locale
  *
  * It only keeps the newest [MAX_LINES] lines, in memory. Nothing is saved or sent anywhere.
  *
+ * Test builds only: the card is shown and the record is kept only when [enabled] is true, which
+ * the app sets from its build name ([isTestBuild]). Official releases do not have it.
+ *
  * Free of Android classes so it can be unit-tested. Times are `SystemClock.uptimeMillis()` values.
  */
 object ControllerTestLog {
@@ -17,6 +20,13 @@ object ControllerTestLog {
 
     private val lines = ArrayDeque<String>()
 
+    /** True in test builds ("Build N"). While false, nothing is recorded. */
+    @Volatile
+    var enabled: Boolean = false
+
+    /** True if [versionName] is a test build's name ("build-12"), not an official release's. */
+    fun isTestBuild(versionName: String?): Boolean = versionName?.startsWith("build-") == true
+
     /** What each button of the active profile is set to, written by the accessibility service. */
     @Volatile
     var bindings: String = "(no profile read yet)"
@@ -24,6 +34,7 @@ object ControllerTestLog {
     /** One line: a press, a movement, or what Sliver turned it into. */
     @Synchronized
     fun note(now: Long, text: String) {
+        if (!enabled) return
         if (lines.size >= MAX_LINES) lines.removeFirst()
         lines.addLast(stamp(now) + " " + text)
     }

@@ -9,6 +9,7 @@ class ControllerTestLogTest {
 
     @Before
     fun setUp() {
+        ControllerTestLog.enabled = true
         ControllerTestLog.clear()
         ControllerTestLog.bindings = "1. TAP buttons=A(96)\n"
     }
@@ -35,5 +36,19 @@ class ControllerTestLogTest {
         val text = ControllerTestLog.copyAndClear(0L, "header")
         assertTrue(!text.contains(" line 4\n"))
         assertTrue(text.contains(" line 5\n"))
+    }
+
+    @Test
+    fun `nothing is recorded when it is off`() {
+        ControllerTestLog.enabled = false
+        ControllerTestLog.note(1L, "line")
+        assertEquals(0, ControllerTestLog.size())
+    }
+
+    @Test
+    fun `only test build names count as test builds`() {
+        assertTrue(ControllerTestLog.isTestBuild("build-12"))
+        assertTrue(!ControllerTestLog.isTestBuild("official-4"))
+        assertTrue(!ControllerTestLog.isTestBuild(null))
     }
 }

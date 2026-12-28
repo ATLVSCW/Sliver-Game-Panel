@@ -154,6 +154,7 @@ class SliverAccessibilityService : AccessibilityService() {
         }
 
         settingsRepository = SettingsRepository(applicationContext)
+        ControllerTestRecorder.init(applicationContext)
 
         // Controller-disconnect safety net for press-and-hold (see [inputDeviceListener]).
         getSystemService(InputManager::class.java)
