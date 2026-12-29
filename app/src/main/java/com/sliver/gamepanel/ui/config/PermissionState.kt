@@ -61,3 +61,35 @@ fun isSliverAccessibilityServiceEnabled(context: Context): Boolean {
     )
     return parseEnabledAccessibilityServices(enabledServices, ACCESSIBILITY_SERVICE_COMPONENT)
 }
+
+/**
+ * True when [entry] and [componentName] name the same component. Android writes a component either
+ * in full (`pkg/pkg.Class`) or short (`pkg/.Class`); both forms count as the same one.
+ */
+private fun sameAccessibilityComponent(entry: String, componentName: String): Boolean {
+    fun full(value: String): String {
+        val trimmed = value.trim()
+        val slash = trimmed.indexOf('/')
+        if (slash < 0) return trimmed
+        val pkg = trimmed.substring(0, slash)
+        val cls = trimmed.substring(slash + 1)
+        return pkg + "/" + if (cls.startsWith(".")) pkg + cls else cls
+    }
+    return full(entry).equals(full(componentName), ignoreCase = true)
+}
+
+/**
+ * Returns the `Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES` value with [componentName] added.
+ *
+ * Add only: every entry already in [enabledServicesSetting] is kept exactly as written, in the same
+ * order, so no other app's accessibility service is ever switched off by this. If [componentName]
+ * is already there (in either the full or the short form), the value comes back unchanged.
+ */
+fun withAccessibilityServiceAdded(enabledServicesSetting: String?, componentName: String): String {
+    val current = enabledServicesSetting.orEmpty()
+    if (current.split(':').any { it.isNotBlank() && sameAccessibilityComponent(it, componentName) }) {
+        return current
+    }
+    val kept = current.trim().trimEnd(':')
+    return if (kept.isEmpty()) componentName else "$kept:$componentName"
+}

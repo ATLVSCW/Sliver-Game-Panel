@@ -41,6 +41,18 @@
     -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
+    <!--
+      Optional "fully off when off". Android never grants this to an app that asks; the person
+      grants it by hand, once, with ADB or a Shizuku shell:
+        pm grant com.sliver.gamepanel android.permission.WRITE_SECURE_SETTINGS
+      With it, Sliver switches its own accessibility service off when Sliver is turned off and
+      back on when Sliver is turned on (see tile/AccessibilityAutoSwitch.kt). Without it nothing
+      changes. It is used for that one setting only.
+    -->
+    <uses-permission
+        android:name="android.permission.WRITE_SECURE_SETTINGS"
+        tools:ignore="ProtectedPermissions" />
+
     <application
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"

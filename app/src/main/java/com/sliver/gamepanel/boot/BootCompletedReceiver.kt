@@ -7,6 +7,7 @@ import android.util.Log
 import androidx.core.content.ContextCompat
 import com.sliver.gamepanel.data.SettingsRepository
 import com.sliver.gamepanel.service.OverlayService
+import com.sliver.gamepanel.tile.AccessibilityAutoSwitch
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -51,6 +52,7 @@ class BootCompletedReceiver : BroadcastReceiver() {
                 val sliverEnabled = settingsRepository.currentSettings().sliverEnabled
                 if (sliverEnabled) {
                     Log.i(TAG, "sliverEnabled=true at boot — restarting overlay")
+                    AccessibilityAutoSwitch.enableIfAllowed(appContext)
                     ContextCompat.startForegroundService(appContext, OverlayService.manualShowIntent(appContext))
                 } else {
                     Log.i(TAG, "sliverEnabled=false at boot — leaving overlay off")

@@ -22,6 +22,7 @@ import com.sliver.gamepanel.data.model.Target
 import com.sliver.gamepanel.data.model.TargetAction
 import com.sliver.gamepanel.data.model.TurboSettings
 import com.sliver.gamepanel.foreground.AppState
+import com.sliver.gamepanel.tile.AccessibilityAutoSwitch
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -193,9 +194,18 @@ class SliverAccessibilityService : AccessibilityService() {
         scope.launch {
             OverlayServiceState.isRunning.collect { running ->
                 mainHandler.post {
+                    val wasOn = sliverOnCache
                     sliverOnCache = running
                     refreshKeyFilter()
                     refreshStickListening()
+                    // Optional "fully off when off": Sliver was on and has just been switched off.
+                    // With the hand-granted permission (so the tile can switch this service back
+                    // on), switch this service off too, so nothing keeps the app's process alive.
+                    // Without the permission it stays on, as before.
+                    if (wasOn && !running && AccessibilityAutoSwitch.isAllowed(this@SliverAccessibilityService)) {
+                        Log.i(TAG, "Sliver switched off, switching the accessibility service off")
+                        disableSelf()
+                    }
                 }
             }
         }

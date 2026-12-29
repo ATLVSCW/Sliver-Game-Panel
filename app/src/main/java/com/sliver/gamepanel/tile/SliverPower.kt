@@ -18,6 +18,9 @@ object SliverPower {
 
     fun set(context: Context, on: Boolean) {
         if (on) {
+            // Optional: with the hand-granted permission, the accessibility service was switched
+            // off when Sliver went off, so switch it back on first (see AccessibilityAutoSwitch).
+            AccessibilityAutoSwitch.enableIfAllowed(context)
             ContextCompat.startForegroundService(context, OverlayService.manualShowIntent(context))
         } else {
             context.stopService(OverlayService.stopIntent(context))
