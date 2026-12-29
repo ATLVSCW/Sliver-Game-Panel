@@ -64,6 +64,12 @@ val Spectral = Color(0xFF7F00FF)
 /** `--spectral-soft: #9a3cff` — lighter spectral, gradient midpoints and glow highlights. */
 val SpectralSoft = Color(0xFF9A3CFF)
 
+/** The collapsed sliver's thin lit line only: a bluer violet than [Spectral], which read as reddish there. */
+val SliverLine = Color(0xFF7319FF)
+
+/** The lighter middle of the thin lit line: the same hue as [SliverLine], brighter. */
+val SliverLineSoft = Color(0xFF8333FF)
+
 /** `--violet-rich: #5805d8` — richer/darker violet, gradient's other stop (switches, active tabs, chips). */
 val VioletRich = Color(0xFF5805D8)
 
