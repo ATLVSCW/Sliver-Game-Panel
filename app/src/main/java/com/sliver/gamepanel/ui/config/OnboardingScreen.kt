@@ -45,6 +45,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityCompat
@@ -54,6 +55,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.sliver.gamepanel.R
+import com.sliver.gamepanel.tile.AccessibilityAutoSwitch
 import com.sliver.gamepanel.ui.theme.FrostedCornerRadius
 import com.sliver.gamepanel.ui.theme.FrostedSurface
 import com.sliver.gamepanel.ui.theme.Ink
@@ -63,6 +65,7 @@ import com.sliver.gamepanel.ui.theme.SansBody
 import com.sliver.gamepanel.ui.theme.SansHeading
 import com.sliver.gamepanel.ui.theme.SansSmall
 import com.sliver.gamepanel.ui.theme.SilverHi
+import com.sliver.gamepanel.ui.theme.SilverLo
 import com.sliver.gamepanel.ui.theme.Spectral
 import com.sliver.gamepanel.ui.theme.StageBackground
 import com.sliver.gamepanel.ui.theme.VioletRich
@@ -76,6 +79,8 @@ private data class GrantState(
     val overlayGranted: Boolean,
     val accessibilityGranted: Boolean,
     val notificationsGranted: Boolean,
+    /** The hand-granted permission behind "Fully off when off" (see [AccessibilityAutoSwitch]). */
+    val autoSwitchAllowed: Boolean,
 )
 
 /**
@@ -92,6 +97,7 @@ private fun currentGrantState(context: android.content.Context): GrantState = Gr
     overlayGranted = Settings.canDrawOverlays(context),
     accessibilityGranted = isSliverAccessibilityServiceEnabled(context),
     notificationsGranted = areNotificationsGranted(context),
+    autoSwitchAllowed = AccessibilityAutoSwitch.isAllowed(context),
 )
 
 private fun areNotificationsGranted(context: android.content.Context): Boolean =
@@ -271,6 +277,10 @@ fun OnboardingScreen(
             }
 
             item {
+                FullyOffCard(granted = grants.autoSwitchAllowed)
+            }
+
+            item {
                 PermissionCard(
                     title = stringResource(R.string.onboarding_notifications_title),
                     rationale = stringResource(R.string.onboarding_notifications_rationale),
@@ -377,6 +387,103 @@ private fun PermissionCard(
                 GrantButton(label = buttonLabel, onClick = onGrantClick)
             }
         }
+    }
+}
+
+/**
+ * "Fully off when off": optional. The title row shows whether the hand-granted permission is in
+ * place. Under the text are the command that grants it, for a Shizuku terminal and for ADB from a
+ * computer, each with a Copy button. The app cannot ask for this permission itself, so there is no
+ * grant button; the status updates the next time this screen is opened or returned to.
+ */
+@Composable
+private fun FullyOffCard(granted: Boolean) {
+    val context = LocalContext.current
+    val shellCommand = "pm grant " + context.packageName + " android.permission.WRITE_SECURE_SETTINGS"
+    FrostedSurface(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = stringResource(R.string.onboarding_fully_off_title),
+                    style = SansHeading,
+                    color = Ink,
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+                Text(
+                    text = if (granted) "✓" else "✕",
+                    style = SansHeading,
+                    color = if (granted) Spectral else InkFaint,
+                    modifier = Modifier.padding(end = 6.dp),
+                )
+                Text(
+                    text = stringResource(
+                        if (granted) {
+                            R.string.onboarding_fully_off_granted
+                        } else {
+                            R.string.onboarding_fully_off_not_granted
+                        },
+                    ),
+                    style = SansBody,
+                    color = if (granted) Spectral else InkFaint,
+                )
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = stringResource(R.string.onboarding_fully_off_body),
+                style = SansBody,
+                color = InkSoft,
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            CommandBox(
+                label = stringResource(R.string.onboarding_fully_off_shizuku_label),
+                command = shellCommand,
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            CommandBox(
+                label = stringResource(R.string.onboarding_fully_off_adb_label),
+                command = "adb shell $shellCommand",
+            )
+        }
+    }
+}
+
+/** A labelled command in a darker inset box, with a Copy button beside it. */
+@Composable
+private fun CommandBox(label: String, command: String) {
+    val context = LocalContext.current
+    Text(text = label, style = SansBody, color = InkFaint)
+    Spacer(modifier = Modifier.height(6.dp))
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(color = SilverLo, shape = RoundedCornerShape(8.dp))
+            .padding(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = command,
+            style = SansBody.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Normal),
+            color = Ink,
+            modifier = Modifier.weight(1f),
+        )
+        Spacer(modifier = Modifier.width(10.dp))
+        GrantButton(
+            label = stringResource(R.string.onboarding_fully_off_copy),
+            onClick = { copyCommand(context, command) },
+        )
+    }
+}
+
+/** Copies [command] to the clipboard. Android 13 and up show their own "copied" notice. */
+private fun copyCommand(context: Context, command: String) {
+    val clipboard = context.getSystemService(android.content.ClipboardManager::class.java) ?: return
+    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("command", command))
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+        android.widget.Toast.makeText(
+            context,
+            context.getString(R.string.onboarding_fully_off_copied),
+            android.widget.Toast.LENGTH_SHORT,
+        ).show()
     }
 }
 

@@ -16,6 +16,15 @@
     <string name="onboarding_accessibility_granted">Enabled</string>
     <string name="onboarding_accessibility_grant_button">Enable</string>
 
+    <string name="onboarding_fully_off_title">Fully off when off</string>
+    <string name="onboarding_fully_off_body">When you turn the panel off, its accessibility service turns off too, so nothing stays running. It comes back on when you turn the panel on. This is optional. It gives the app a strong system permission. If you do not trust this app, or you are not comfortable running commands like these, do not use it. Everything else works without it.</string>
+    <string name="onboarding_fully_off_granted">Permission granted</string>
+    <string name="onboarding_fully_off_not_granted">Permission not granted</string>
+    <string name="onboarding_fully_off_shizuku_label">In a Shizuku terminal</string>
+    <string name="onboarding_fully_off_adb_label">From a computer with ADB</string>
+    <string name="onboarding_fully_off_copy">Copy</string>
+    <string name="onboarding_fully_off_copied">Copied</string>
+
     <string name="onboarding_notifications_title">Notifications</string>
     <string name="onboarding_notifications_rationale">Sliver Game Panel runs a foreground service while the overlay is active and shows a persistent status notification so Android keeps it alive. Allowing notifications lets that status appear; nothing else is ever sent.</string>
     <string name="onboarding_notifications_granted">Allowed</string>
