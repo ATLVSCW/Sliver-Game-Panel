@@ -42,7 +42,6 @@ import com.sliver.gamepanel.ui.theme.MonoCaption
 import com.sliver.gamepanel.ui.theme.MonoLabel
 import com.sliver.gamepanel.ui.theme.Rose
 import com.sliver.gamepanel.ui.theme.SliverLine
-import com.sliver.gamepanel.ui.theme.SliverLineSoft
 import com.sliver.gamepanel.ui.theme.Spectral
 import com.sliver.gamepanel.ui.theme.SpectralSoft
 import kotlinx.coroutines.delay
@@ -599,10 +598,9 @@ private fun PulseGlow(alpha: Float) {
 }
 
 /**
- * The default thin lit line: a ~3 dp x ~75 dp bar carrying the violet glow seam. Drawn with a
- * [Canvas] so the seam is a vertical gradient (transparent -> violet -> soft -> violet ->
- * transparent), the same shape as sliver-closed-mockup.html's `.sliver::before` seam. It uses
- * [SliverLine] and [SliverLineSoft], a bluer violet than the rest of the app's [Spectral].
+ * The default thin lit line: a ~3 dp x ~75 dp bar in one color, [SliverLine], a bluer
+ * violet than the rest of the app's [Spectral]. Solid for the middle 80%, and the same color fades
+ * out over the last 10% at each end.
  */
 @Composable
 private fun ThinLine() {
@@ -611,12 +609,12 @@ private fun ThinLine() {
             .width(SliverWindowLayout.THIN_LINE_WIDTH_DP.dp)
             .height(SliverWindowLayout.LINE_HEIGHT_DP.dp),
     ) {
+        val clear = SliverLine.copy(alpha = 0f)
         val seam = Brush.verticalGradient(
-            0.0f to Color.Transparent,
-            0.30f to SliverLine,
-            0.50f to SliverLineSoft,
-            0.70f to SliverLine,
-            1.0f to Color.Transparent,
+            0.0f to clear,
+            0.10f to SliverLine,
+            0.90f to SliverLine,
+            1.0f to clear,
             startY = 0f,
             endY = size.height,
         )
