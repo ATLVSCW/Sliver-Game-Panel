@@ -5,25 +5,81 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
     <!--
-      Flat grey handheld/tablet-with-grips glyph, sized to sit inside the
-      adaptive-icon safe zone (66dp circle centered at 54,54).
+      A D-pad with an S in the middle and one picture on each arm: a person,
+      a mouse pointer, the A and B buttons, and a thermometer. It reaches
+      about 34dp from the center, inside the 72dp that launchers show.
     -->
-    <group>
-        <!-- Left grip -->
+    <group
+        android:pivotX="54"
+        android:pivotY="54"
+        android:scaleX="1.1"
+        android:scaleY="1.1">
+        <!-- D-pad -->
         <path
-            android:fillColor="#D9D7DC"
-            android:pathData="M28,38 C22.5,38 18,42.5 18,48 L18,64 C18,69.5 22.5,74 28,74 L33,74 L33,38 Z" />
-        <!-- Right grip -->
+            android:pathData="M43.4,28.5a4,4 0 0 1 4,-4h13.2a4,4 0 0 1 4,4v14.9h14.9a4,4 0 0 1 4,4v13.2a4,4 0 0 1 -4,4h-14.9v14.9a4,4 0 0 1 -4,4h-13.2a4,4 0 0 1 -4,-4v-14.9h-14.9a4,4 0 0 1 -4,-4v-13.2a4,4 0 0 1 4,-4h14.9Z"
+            android:fillColor="#0E0618"
+            android:strokeColor="#D9D7DC"
+            android:strokeWidth="2.2"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <!-- The S (Ephesis, SIL Open Font License), as a shape -->
+        <group android:translateX="18.106" android:translateY="-1.577" android:scaleX="1.08" android:scaleY="1.08">
+            <path
+                android:pathData="M28.72 59.70C27.16 59.70 26.08 59.35 25.48 58.64C25.16 58.27 25.00 57.85 25.00 57.39C25.00 56.28 25.83 55.08 27.49 53.77C28.03 53.34 28.55 53.12 29.04 53.12C29.16 53.12 29.22 53.15 29.22 53.19C29.22 53.30 29.03 53.43 28.65 53.58C27.99 53.86 27.42 54.37 26.94 55.11C26.45 55.86 26.20 56.58 26.20 57.25C26.20 58.50 27.18 59.12 29.15 59.12C30.37 59.12 31.45 58.94 32.39 58.57C34.45 57.77 36.09 56.73 37.33 55.45C38.40 54.36 38.94 53.31 38.94 52.31C38.94 51.10 38.20 50.49 36.73 50.49C34.39 50.49 32.65 50.20 31.51 49.61C30.57 49.14 30.10 48.51 30.10 47.72C30.10 46.37 31.12 45.24 33.17 44.35C34.83 43.60 36.42 43.22 37.93 43.22C39.16 43.22 40.13 43.47 40.83 43.98C41.02 44.09 41.11 44.24 41.11 44.44C41.11 44.74 40.93 45.04 40.56 45.34C40.20 45.65 39.94 45.79 39.77 45.76C39.74 45.76 39.79 45.66 39.93 45.46C40.13 45.21 40.23 44.99 40.23 44.79C40.23 44.61 40.16 44.44 40.03 44.31C39.61 43.86 38.85 43.64 37.74 43.64C36.51 43.64 35.25 43.91 33.96 44.44C32.60 45.03 31.78 45.71 31.49 46.50C31.33 46.90 31.25 47.26 31.25 47.58C31.25 48.95 33.17 49.64 37.00 49.64C39.31 49.64 40.46 50.33 40.46 51.71C40.46 52.88 39.72 54.21 38.23 55.71C36.70 57.20 35.06 58.25 33.29 58.87C31.70 59.42 30.18 59.70 28.72 59.70Z"
+                android:fillColor="#7319FF"
+                android:strokeColor="#7319FF"
+                android:strokeWidth="1"
+                android:strokeLineCap="round"
+                android:strokeLineJoin="round" />
+        </group>
+        <!-- Top: person -->
+        <group android:translateX="54" android:translateY="33.9" android:scaleX="1.2" android:scaleY="1.2">
+            <path
+                android:pathData="M-1.5,-3.5a1.5,1.5 0 1,1 3,0a1.5,1.5 0 1,1 -3,0Z"
+                android:fillColor="#D9D7DC" />
+            <path
+                android:pathData="M-3.4,-0.9H3.4M0,-0.9V1.2M0,1.2L-2,4.5M0,1.2L2,4.5"
+                android:strokeColor="#D9D7DC"
+                android:strokeWidth="1.3"
+                android:strokeLineCap="round"
+                android:strokeLineJoin="round" />
+        </group>
+        <!-- Right: mouse pointer -->
+        <group android:translateX="74.6" android:translateY="54" android:scaleX="1.2" android:scaleY="1.2">
+            <path
+                android:pathData="M-2.7,-4.4V3.4L-.9,1.8L.4,4.6L2,3.9L.7,1.2H3.1Z"
+                android:fillColor="#D9D7DC" />
+        </group>
+        <!-- Left: thermometer -->
+        <group android:translateX="33.4" android:translateY="54" android:scaleX="1.3" android:scaleY="1.3">
+            <path
+                android:pathData="M-1.5,.9V-3.3a1.5,1.5 0 0 1 3,0V.9a2.5,2.5 0 1 1 -3,0Z"
+                android:strokeColor="#D9D7DC"
+                android:strokeWidth="0.65"
+                android:strokeLineCap="round"
+                android:strokeLineJoin="round" />
+            <path
+                android:pathData="M-1.25,2.9a1.25,1.25 0 1,1 2.5,0a1.25,1.25 0 1,1 -2.5,0Z"
+                android:fillColor="#D9D7DC" />
+            <path
+                android:pathData="M0,2.6V-1.6"
+                android:strokeColor="#D9D7DC"
+                android:strokeWidth="1"
+                android:strokeLineCap="round"
+                android:strokeLineJoin="round" />
+        </group>
+        <!-- Bottom: A and B buttons -->
         <path
-            android:fillColor="#D9D7DC"
-            android:pathData="M80,38 C85.5,38 90,42.5 90,48 L90,64 C90,69.5 85.5,74 80,74 L75,74 L75,38 Z" />
-        <!-- Central tablet/screen body -->
+            android:pathData="M52,68.3a4.2,4.2 0 1,1 8.4,0a4.2,4.2 0 1,1 -8.4,0Z"
+            android:fillColor="#D9D7DC" />
         <path
-            android:fillColor="#D9D7DC"
-            android:pathData="M40,30 C37.24,30 35,32.24 35,35 L35,77 C35,79.76 37.24,82 40,82 L68,82 C70.76,82 73,79.76 73,77 L73,35 C73,32.24 70.76,30 68,30 Z M40,34 L68,34 C68.55,34 69,34.45 69,35 L69,73 L39,73 L39,35 C39,34.45 39.45,34 40,34 Z" />
-        <!-- Home/status dot -->
+            android:pathData="M57.083 69.703H55.32L55.041 70.5H53.908L55.528 66.126H56.872L58.492 70.5H57.359ZM55.601 68.892H56.799L56.201 67.151Z"
+            android:fillColor="#0E0618" />
         <path
-            android:fillColor="#D9D7DC"
-            android:pathData="M54,75.5 m-2.4,0 a2.4,2.4 0,1 1,4.8 0 a2.4,2.4 0,1 1,-4.8 0" />
+            android:pathData="M47.8,76.9a4.2,4.2 0 1,1 8.4,0a4.2,4.2 0 1,1 -8.4,0Z"
+            android:fillColor="#D9D7DC" />
+        <path
+            android:pathData="M52.016 76.419Q52.283 76.419 52.42 76.302Q52.558 76.185 52.558 75.956Q52.558 75.731 52.42 75.612Q52.283 75.494 52.016 75.494H51.392V76.419ZM52.054 78.332Q52.394 78.332 52.565 78.189Q52.737 78.045 52.737 77.755Q52.737 77.471 52.567 77.329Q52.397 77.187 52.054 77.187H51.392V78.332ZM53.103 76.759Q53.466 76.865 53.666 77.149Q53.865 77.433 53.865 77.846Q53.865 78.479 53.437 78.789Q53.009 79.1 52.136 79.1H50.264V74.726H51.958Q52.869 74.726 53.277 75.001Q53.686 75.277 53.686 75.883Q53.686 76.203 53.537 76.427Q53.387 76.651 53.103 76.759Z"
+            android:fillColor="#0E0618" />
     </group>
 </vector>
